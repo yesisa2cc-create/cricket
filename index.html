@@ -237,6 +237,7 @@ async function save(){
   saving=false;
 }
 function push(ev){if(!match)return;match.ev.push(ev);S=compute(match);sheet=null;save();render();
+  if(stCfg.crowd&&(ev.k==='ball'||ev.k==='end')){crowdInit(stCfg.cvol);const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)crowdEvent(f,stCfg)}
   if(stCfg.dev&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}))}}
 async function setLive(patch){
   live=Object.assign({},live,patch);
@@ -572,17 +573,18 @@ function rHl(){
 /* ---------- overlay ---------- */
 let ovBuilt=false,seen=-1,boardUntil=0,ovOn=false,popT=null,boardT=null;
 const QP=new URLSearchParams(location.search);
-const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1'};
-const stCfg={bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false};
+const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1',chat:QP.get('chat')==='1',vA:QP.get('vA')||'',vB:QP.get('vB')||'',crowd:QP.get('crowd')==='1',cvol:+(QP.get('cvol')||'0.6')};
+const stCfg={bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false,chat:false,vA:'',vB:'',crowd:false,crowdOv:false,cvol:.6};
 try{Object.assign(stCfg,JSON.parse(localStorage.getItem('stcfg')||'{}'))}catch(e){}
 const saveSt=()=>{try{localStorage.setItem('stcfg',JSON.stringify(stCfg))}catch(e){}};
 function ovLink(){
-  const q=new URLSearchParams({bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0'});
+  const q=new URLSearchParams({bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol)});
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
 function ovBuild(){
   if(ovBuilt){ovUpdate();return}
   ovBuilt=true;ovOn=true;
+  if(ovCfg.crowd){crowdInit(ovCfg.cvol);addEventListener('pointerdown',()=>crowdInit(ovCfg.cvol),{once:true})}
   document.body.style.setProperty('--ovbg',ovCfg.bg==='green'?'#00b140':ovCfg.bg==='magenta'?'#ff00ff':'transparent');
   document.documentElement.style.background='transparent';
   app.innerHTML=`<div class="ovwrap" id="ovw"><div id="ovtitle"></div><div class="bar hide" id="bar"></div><div class="pop" id="pop"></div><div class="board" id="board"></div></div>`;
@@ -593,13 +595,30 @@ function rStream(){
   const ck=(id,on,t)=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="${id}" data-st="1" type="checkbox" ${on?'checked':''} style="width:22px;min-height:22px;flex:none"><span>${t}</span></label>`;
   app.innerHTML=head(`<h1 style="color:#fff">Stream setup</h1>`)+`<div class="band"><div class="grid2">
   <div class="card"><h2>Commentary</h2>
-  <label for="st_mode">Commentators</label><select id="st_mode" data-st="1"><option value="R">Both, at random (two-person box)</option><option value="A">Big Match only: punchy TV style</option><option value="B">Island Radio only: lyrical Caribbean radio style</option></select>
+  <label for="st_mode">Commentators</label><select id="st_mode" data-st="1"><option value="R">Both, at random (two-person box)</option><option value="A">Australian commentator only</option><option value="B">Indian commentator only</option></select>
   ${ck('st_fu',stCfg.fu,'Second commentator adds a quick reaction after big moments')}
   ${ck('st_overs',stCfg.overs,'Also call the score at the end of each over')}
+  ${ck('st_chat',stCfg.chat,'Chatty: also talk on some dots and singles (“Well bowled. No run.”)')}
+  <h3 style="margin-top:16px">Voices on this device</h3>
+  ${(()=>{const vs=VOICES,a=autoVoice('A'),b=autoVoice('B');const opts=(cur,auto)=>`<option value="">Automatic${auto?' ('+esc(auto.name)+')':''}</option>`+vs.map(v=>`<option value="${esc(v.name)}" ${cur===v.name?'selected':''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
+    const warn=[];if(!vs.some(v=>/AU$/i.test(v.lang.replace('_','-'))))warn.push('No Australian English voice on this device yet.');if(!vs.some(v=>/IN$/i.test(v.lang.replace('_','-'))))warn.push('No Indian English voice on this device yet.');
+    return `<label for="st_va">Australian commentator</label><select id="st_va" data-st="1">${opts(stCfg.vA,a)}</select>
+    <label for="st_vb">Indian commentator</label><select id="st_vb" data-st="1">${opts(stCfg.vB,b)}</select>
+    ${warn.length?`<p class="sm" style="color:var(--red)">${warn.join(' ')} See “Better voices” below.</p>`:''}`})()}
   <h3 style="margin-top:16px">Where the voice comes from</h3>
   ${ck('st_dev',stCfg.dev,'<b>This phone/iPad</b> speaks as you score. Most reliable: put it near the streaming phone, or near the mic.')}
   ${ck('st_ov',stCfg.ov,'<b>The overlay</b> speaks inside the stream app (works in OBS; test it in PRISM)')}
-  <div class="row" style="margin-top:12px"><button data-a="sttest">▶ Test a SIX on this device</button></div></div>
+  <div class="row" style="margin-top:12px"><button data-a="sttest" data-v="6">▶ Test a SIX</button><button data-a="sttest" data-v="W">▶ Test a catch</button><button data-a="sttest" data-v="4">▶ Test a FOUR</button></div>
+  <h3 style="margin-top:18px">Crowd noise</h3>
+  ${ck('st_crowd',stCfg.crowd,'<b>This phone/iPad</b> plays crowd noise: a background murmur, a roar for 4s, 6s and wickets, applause for milestones')}
+  ${ck('st_crowdov',stCfg.crowdOv,'<b>The overlay</b> plays crowd noise (best with OBS on a laptop)')}
+  <label for="st_cvol">Crowd volume</label><input id="st_cvol" data-st="1" type="range" min="0.1" max="1" step="0.05" value="${stCfg.cvol}" style="padding:0">
+  <div class="row" style="margin-top:8px"><button data-a="crowdtest" data-v="6">▶ Crowd: six</button><button data-a="crowdtest" data-v="W">▶ Crowd: wicket</button><button data-a="crowdoff">■ Stop crowd</button></div>
+  <p class="sm mute">The crowd is generated by the app. For a more realistic crowd, download free crowd recordings (e.g. from Pixabay or Freesound, choosing ones marked free for any use), name them <code>crowd-ambience.mp3</code>, <code>crowd-roar.mp3</code>, <code>crowd-cheer.mp3</code> and <code>crowd-groan.mp3</code>, and upload them to GitHub next to index.html. The app uses them automatically.</p>
+  <details style="margin-top:14px"><summary style="font-weight:600;cursor:pointer">Better, more natural voices (free)</summary>
+  <p class="sm"><b>iPhone/iPad:</b> Settings → Accessibility → Spoken Content → Voices → English. Download <b>Lee (Australia)</b> and <b>Rishi (India)</b>, choosing <b>Enhanced</b> or <b>Premium</b> if offered. Then come back here, reload, and pick them above.</p>
+  <p class="sm"><b>Android:</b> Settings → search “Text-to-speech” → Google engine → Install voice data → English (Australia) and English (India); choose a male voice for each.</p>
+  <p class="sm"><b>Windows laptop:</b> open the app in <b>Microsoft Edge</b>. Its online “Natural” voices (William for Australia, Prabhat for India) are the most human-sounding free voices.</p></details></div>
   <div class="card"><h2>Overlay link</h2>
   <label for="st_bg">Background</label><select id="st_bg" data-st="1"><option value="transparent">Transparent (PRISM, OBS Browser Source)</option><option value="green">Green screen (chroma key)</option></select>
   <label for="st_link">Paste this into PRISM or OBS</label><textarea id="st_link" readonly style="min-height:90px;font-size:14px">${esc(ovLink())}</textarea>
@@ -651,52 +670,175 @@ function ovBoard(force){
   bd.innerHTML=`<h2>${esc(tn(n.bat))} ${n.runs}-${n.w} <span style="opacity:.7;font-size:.7em">(${ovs(n.lb)} ov)</span></h2><table><thead><tr><th>Batter</th><th></th><th class="r">R</th><th class="r">B</th></tr></thead><tbody>${n.ba_ord.map(p=>{const b=n.bt[p];return `<tr><td>${esc(nm(n.bat,p))}</td><td style="opacity:.75">${esc(b.how)}</td><td class="r"><b>${b.r}</b></td><td class="r">${b.b}</td></tr>`}).join('')}</tbody></table>${S.result?`<h2 style="margin-top:1vw;color:var(--gold)">${esc(S.result)}</h2>`:''}`;
   bd.classList.add('show');
 }
+/* ---------- commentary: two male commentators, Australian (A) and Indian (B) ---------- */
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-/* Two original commentary personas, written in the spirit of two broadcasting traditions */
+const MOOD={hype:{r:1.13,p:1.2,v:1},big:{r:1.06,p:1.1,v:1},tense:{r:.86,p:1.02,v:.95},calm:{r:.97,p:.97,v:.9},sad:{r:.9,p:.88,v:.9},warm:{r:1,p:1.04,v:.95}};
+const VBASE={A:{r:1.04,p:.94},B:{r:.98,p:1}};
+// "mood:text|mood:text" = one call delivered in beats; a beat without a mood uses the call's own mood
 const P={
- A:{name:'Big Match',
-  '6':["SIX! {b} has absolutely launched that! Into the crowd!","That is enormous! {b} takes {bo} downtown. Six!","Oh, he's hit that out of the ground! Six for {b}!","Up, up and away! {b} clears the rope with plenty to spare!","Massive! Somebody fetch that ball. Six runs!"],
-  '4':["FOUR! Cracking shot from {b}!","Pierced the field, nobody moves. Four runs!","What a beauty! {b} drives, and it races away for four.","Short, and punished! {b} pulls it to the fence.","Too full, and {b} says thank you. Four!"],
-  W:{bowled:["Bowled him! Through the gate, and the stumps are a mess! {o} goes for {r}.","Clean bowled! {bo} has rattled the timber. {o} out for {r}."],caught:["He's gone! Taken by {fn}! {o} out for {r}.","Up in the air... and caught! {fn} makes no mistake. {o} has to go for {r}."],lbw:["That's plumb! Up goes the finger, {o} is leg before for {r}."],'run out':["Oh, there's a run out! Disaster in the middle, {o} has to go for {r}."],stumped:["Stumped! Quick as a flash! {o} is out for {r}."],'hit wicket':["He's knocked his own stumps over! Hit wicket, {o} gone for {r}."],x:["That's a wicket! {o} out for {r}."]},
-  ms50:["Fifty for {b}! Raise the bat, take the applause!"],ms100:["A hundred! {b} has done it! What an innings!"],
-  ie:["That's the innings. {team} finish on {sc}."],oe:["End of the over. {team}, {sc}."],res:["And that's the match! {res}!"],
-  fu:{'6':["Wonderful hit, that.","They'll need a new ball after that one.","The bowler can only watch."],'4':["Lovely timing.","Shot of the day so far."],W:["Big, big moment in this game.","The fielding side are right back in it."],ms:["Well played indeed.","Thoroughly deserved."]}},
- B:{name:'Island Radio',
-  '6':["And {b} sends it soaring... high into the blue, and that... is six. Glorious.","{bo} drops it short, and {b} says thank you very much. Over the boundary. Six runs.","Up it goes, and it keeps on going. Maximum, for {b}.","Oh, the crowd is on its feet! {b}, with the long handle. Six."],
-  '4':["Sweetly struck. Along the turf, past the fielder, four runs.","{b} leans into it, and the ball runs away like it has somewhere to be. Four.","A lovely stroke, all wrists. That is four for {b}.","Cut away, square on the off side. Not a man moves. Four."],
-  W:{bowled:["{bo} to {o}... and he is bowled! The stumps are scattered, and the batsman departs for {r}."],caught:["In the air... {fn} waits underneath... and he holds it! {o} goes for {r}."],lbw:["Struck on the pad, a big appeal... and he is given. {o}, leg before, for {r}."],'run out':["They are going for the run... and he is short! Run out, {o}, for {r}."],stumped:["Down the track, beaten, and the keeper does the rest. Stumped. {o} for {r}."],'hit wicket':["Oh dear, oh dear. He has stepped on his own stumps. Hit wicket."],x:["And that is a wicket. {o} must go, for {r}."]},
-  ms50:["Fifty, for {b}. A fine knock, and the ground rises to him."],ms100:["Three figures for {b}. A hundred runs. You will remember this innings."],
-  ie:["And so the innings closes, with {team} on {sc}."],oe:["The over is done. {team}, {sc}."],res:["And there it is. {res}. What a game of cricket."],
-  fu:{'6':["That one is still travelling, my friend.","Pure power, and pure timing.","Somewhere, a car park is in danger."],'4':["Lovely, lovely cricket.","Textbook, absolutely textbook."],W:["The bowler is delighted, and rightly so.","That changes the mood around the ground."],ms:["A well deserved milestone.","The dressing room is up on its feet."]}}
+ A:{lang:'en-AU',
+  '6':["tense:Up in the air...|hype:and that is GONE! Six!","hype:Oh, he's absolutely smoked that! Six!","hype:Massive! That's sailed over the rope!","tense:He's gone big...|hype:and it's cleared the boundary with ease!","hype:Whack! Into the crowd! That's a beauty, {b}!","big:Too short, and {b} has helped himself. Six more."],
+  '4':["hype:Cracking shot! Four!","big:Oh, that's lovely. Straight through the gap, four.","big:Pulled away, nobody's catching that. Boundary.","hype:Shot! Absolute shot! Four runs to {b}.","big:Driven, and that races away. Four.","calm:Edged... and it runs away for four. Lucky, but they all count."],
+  W:{bowled:["hype:Bowled him!|sad:Timber everywhere. {o} has to go for {r}.","hype:Gone! Straight through the gate!|calm:{bo} has knocked him over."],
+     caught:["tense:Up in the air...|tense:{fn} underneath it...|hype:and he's taken it! {o} is gone!","hype:Caught! Good catch, {fn}!|sad:{o} walks for {r}.","tense:Skied it...|hype:and it's safely held! That's a big wicket."],
+     lbw:["tense:Big appeal...|hype:and he's given it! {o}'s out, leg before.","hype:That's plumb! Up goes the finger, {o} has to go."],
+     'run out':["tense:They're going for two...|hype:and he's short! Run out!","hype:Direct hit! {o} is run out for {r}!"],
+     stumped:["tense:Down the track, misses it...|hype:stumped! Lightning work behind the sticks."],
+     'hit wicket':["sad:Oh no. He's trodden on his own stumps. Hit wicket."],
+     x:["hype:That's a wicket! {o} is out for {r}."]},
+  ms50:["hype:Fifty for {b}!|warm:Up goes the bat. Well played, mate."],ms100:["hype:There it is! A hundred for {b}!|warm:What a knock. Take a bow."],
+  hat:["hype:He's on a hat-trick!|tense:Fielders, come in close."],hatDone:["hype:HAT-TRICK! Three in three! Unbelievable stuff from {bo}!"],
+  ie:["calm:That's the end of the innings.|warm:{team} finish on {sc}."],oe:["calm:End of the over. {team}, {sc}."],res:["hype:And that's the game!|warm:{res}."],
+  dot:["calm:Well bowled. No run.","calm:Defended.","calm:Beaten! Just past the edge.","calm:Good tight line, that."],
+  one:["calm:Worked away for one.","calm:Quick single there.","calm:Pushed into the gap, they'll take one."],two:["calm:Good running, they come back for two.","warm:Nicely placed, that's two."],
+  chase:["tense:{need} needed from {balls} balls now.","tense:This is getting tight. {need} to win."],
+  fu:{'6':["warm:What a hit, mate.","warm:That's out of the park.","warm:The bowler can't believe it."],'4':["warm:Lovely timing.","warm:Shot of the day, that."],W:["warm:Huge moment, that.","warm:The fielding side are right back in this."],ms:["warm:Thoroughly deserved."]}},
+ B:{lang:'en-IN',
+  '6':["tense:Goes high, goes far...|hype:and that is a MAXIMUM!","hype:What a shot! That has gone all the way!","hype:Oh, that is huge! Six runs for {b}!","tense:He has picked the length early...|hype:and sent it into the stands!","hype:Tremendous hit! That is out of here!"],
+  '4':["hype:What a shot! Four runs!","big:Beautiful timing. Just a lean, and it races to the fence.","big:Cut away, square of the wicket. Four.","hype:Lovely stroke from {b}! That is four.","calm:Off the inside edge... and it runs away for four."],
+  W:{bowled:["hype:Clean bowled!|sad:The stumps are shattered. {o} departs for {r}.","hype:Bowled him! {bo} hits the target!"],
+     caught:["tense:In the air...|tense:{fn} is waiting...|hype:and he takes it! Excellent catch!","hype:Caught! {o} has to walk back for {r}."],
+     lbw:["tense:Huge shout...|hype:and the umpire says yes! {o}, leg before."],
+     'run out':["tense:Confusion in the middle...|hype:and he is run out! What a throw!"],
+     stumped:["tense:Beaten in the flight...|hype:and stumped! Brilliant glove work."],
+     'hit wicket':["sad:Oh dear, oh dear. He has hit his own stumps."],
+     x:["hype:That is a wicket! {o} goes for {r}."]},
+  ms50:["hype:Fifty for {b}!|warm:A very well made half century."],ms100:["hype:Hundred! A magnificent century for {b}!|warm:What an innings this has been."],
+  hat:["hype:Two in two!|tense:{bo} is on a hat-trick now!"],hatDone:["hype:HAT-TRICK! Three wickets in three balls! What a moment for {bo}!"],
+  ie:["calm:And that brings the innings to a close.|warm:{team}, {sc}."],oe:["calm:End of the over. {team} are {sc}."],res:["hype:That is the match!|warm:{res}."],
+  dot:["calm:Good ball. No run.","calm:Played and missed.","calm:Solid defence.","calm:Tight bowling, that."],
+  one:["calm:Just a single.","calm:Nudged away for one.","calm:Quick running, one run."],two:["calm:Good running, two runs.","warm:Placed nicely, and they come back for the second."],
+  chase:["tense:{need} required from {balls} balls.","tense:The pressure is building now. {need} to get."],
+  fu:{'6':["warm:Absolutely magnificent.","warm:He has middled that one.","warm:That one is still going!"],'4':["warm:Exquisite timing.","warm:Textbook shot."],W:["warm:That is a big breakthrough.","warm:The game has turned there."],ms:["warm:Well deserved indeed."]}}
 };
 const fill=(s,c)=>s.replace(/\{(\w+)\}/g,(_,k)=>c[k]??'');
+// how each commentator says a score: Australians say wickets first ("2 for 46")
+const saySc=(who,sc)=>{const [r,w]=String(sc||'0-0').split('-');return who==='A'?`${w} for ${r}`:`${r} for ${w}`};
+function beats(who,line,ctx,def){
+  return line.split('|').map(s=>{const m=s.match(/^(\w+):(.*)$/);const mood=m&&MOOD[m[1]]?m[1]:def;const t=m&&MOOD[m[1]]?m[2]:s;
+    return{who,mood,text:fill(t,Object.assign({},ctx,{sc:saySc(who,ctx.score),res:ctx.res}))}});
+}
 function compose(f,cfg){
   cfg=cfg||ovCfg;
-  const ctx={b:nm(f.team,f.bat),bo:nm(1-f.team,f.bowl),o:f.out!=null?nm(f.team,f.out):'',r:f.or,fn:f.fn||'the fielder',team:tn(f.team),sc:f.score,res:f.res||''};
+  const ctx={b:nm(f.team,f.bat),bo:nm(1-f.team,f.bowl),o:f.out!=null?nm(f.team,f.out):'',r:f.or,fn:f.fn||'the fielder',team:tn(f.team),score:f.score,res:f.res||''};
   const mode=cfg.mode||'R',k=mode==='R'?pick(['A','B']):mode,other=k==='A'?'B':'A',p=P[k];
-  const lines=[];const say=(who,t)=>t&&lines.push({who,text:fill(t,ctx)});
+  const out=[];const say=(who,arr,def)=>{if(arr&&arr.length)out.push(...beats(who,pick(arr),ctx,def||'calm'))};
   let key=null;
-  if(f.type==='W'){say(k,pick(p.W[f.how]||p.W.x));key='W'}
-  else if(f.type==='6'||f.type==='4'){say(k,pick(p[f.type]));key=f.type}
-  if(f.ms&&f.type!=='W'){say(k,pick(f.ms>=100?p.ms100:p.ms50));key=key||'ms'}
-  const fuOn=mode==='R'&&cfg.fu&&key&&(key!=='4'||Math.random()<.4);
-  if(fuOn)say(other,pick(P[other].fu[key]));
+  // hat-trick check: this bowler's previous wickets on consecutive deliveries
+  let hat=0;if(f.type==='W'&&f.how!=='run out'){const mine=S.feed.filter(x=>x.bowl===f.bowl&&x.team===f.team&&x.i<=f.i&&x.type!=='end');for(let j=mine.length-1;j>=0&&mine[j].type==='W'&&mine[j].how!=='run out';j--)hat++}
+  if(f.type==='W'){say(k,p.W[f.how]||p.W.x,'hype');key='W';if(hat>=3)say(k,p.hatDone,'hype');else if(hat===2)say(k,p.hat,'hype')}
+  else if(f.type==='6'||f.type==='4'){say(k,p[f.type],'big');key=f.type}
+  else if(cfg.chat&&!f.ms&&!f.ie&&Math.random()<.4){if(f.type==='0')say(k,p.dot);else if(f.type==='r'&&f.runs===1)say(k,p.one);else if(f.type==='r'&&f.runs===2)say(k,p.two)}
+  if(f.ms&&f.type!=='W'){say(k,f.ms>=100?p.ms100:p.ms50,'hype');key=key||'ms'}
+  const fuOn=mode==='R'&&cfg.fu&&key&&(key!=='4'||Math.random()<.45);
+  if(fuOn)say(other,P[other].fu[key],'warm');
   const tail=fuOn?other:k;
-  if(f.res)say(tail,pick(P[tail].res));
-  else if(f.ie)say(tail,pick(P[tail].ie));
-  else if(f.oe&&cfg.overs){const I=S.cur;say(tail,pick(P[tail].oe));if(S.target&&I&&!I.closed)lines.push({who:tail,text:`They need ${S.target-I.runs} from ${I.maxOv*6-I.lb}.`})}
-  return lines;
+  if(f.res)say(tail,P[tail].res,'hype');
+  else if(f.ie)say(tail,P[tail].ie);
+  else{
+    const I=S.cur;
+    if(S.target&&I&&!I.closed&&f.inn===1&&(key==='4'||key==='6'||key==='W')){const need=S.target-I.runs,balls=I.maxOv*6-I.lb;if(need>0&&(need<=15||balls<=18))out.push(...beats(tail,pick(P[tail].chase),Object.assign({},ctx,{need,balls}),'tense'))}
+    if(f.oe&&cfg.overs)say(tail,P[tail].oe);
+  }
+  return out;
 }
+/* ---------- voices ---------- */
+const MALE=/\b(lee|gordon|russell|james|william|darcy|duncan|ken|neil|tim|liam|rishi|prabhat|ravi|hemant|kunal|madhur|aarav|daniel|oliver|arthur|male)\b/i;
+const FEMALE=/\b(karen|catherine|natasha|annette|carly|elsie|freya|joanne|kim|tina|matilda|veena|neerja|heera|kalpana|isha|lekha|sangeeta|swara|aditi|raveena|samantha|kate|serena|moira|tessa|fiona|martha|female|zira|hazel|susan|libby|sonia)\b/i;
+const QUAL=/(enhanced|premium|natural|neural|online|siri)/i;
+let VOICES=[];
+const loadVoices=()=>{try{VOICES=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}catch(e){VOICES=[]}};
+try{loadVoices();speechSynthesis.addEventListener('voiceschanged',()=>{loadVoices();if(view==='stream')render()})}catch(e){}
+function autoVoice(who){
+  const lang=P[who].lang,reg=lang.split('-')[1];
+  let best=null,bs=-1e9;
+  for(const v of VOICES){let s=0;const l=v.lang.replace('_','-');
+    if(l.toLowerCase()===lang.toLowerCase())s+=100;else if(l.toUpperCase().endsWith(reg))s+=90;else if(/en-GB/i.test(l))s+=20;
+    if(MALE.test(v.name))s+=50;if(FEMALE.test(v.name))s-=300;if(QUAL.test(v.name))s+=30;
+    if(s>bs){bs=s;best=v}}
+  return best;
+}
+function voiceFor(who,cfg){const want=who==='A'?cfg.vA:cfg.vB;return (want&&VOICES.find(v=>v.name===want))||autoVoice(who)}
+let spT=null,spGen=0;
 function speak(lines,cfg){
   cfg=cfg||ovCfg;
   if(!cfg.voice||!lines||!lines.length)return;
   try{
-    speechSynthesis.cancel();
-    const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
-    const vA=vs.find(v=>/en-GB/i.test(v.lang))||vs[0],vB=vs.find(v=>v!==vA&&/en-(IN|AU|ZA|IE)/i.test(v.lang))||vs.find(v=>v!==vA)||vA;
-    lines.forEach(l=>{const u=new SpeechSynthesisUtterance(l.text);const A=l.who==='A';if(A?vA:vB)u.voice=A?vA:vB;u.lang=(A?vA:vB)?.lang||'en-GB';u.rate=A?1.06:.92;u.pitch=A?1.05:.85;speechSynthesis.speak(u)});
+    speechSynthesis.cancel();clearTimeout(spT);const gen=++spGen;
+    if(!VOICES.length)loadVoices();
+    let i=0;
+    const next=()=>{
+      if(gen!==spGen||i>=lines.length)return;
+      const l=lines[i++],m=MOOD[l.mood]||MOOD.calm,b=VBASE[l.who],v=voiceFor(l.who,cfg);
+      const u=new SpeechSynthesisUtterance(l.text);
+      if(v){u.voice=v;u.lang=v.lang}else u.lang=P[l.who].lang;
+      u.rate=Math.min(1.6,b.r*m.r);u.pitch=Math.min(2,b.p*m.p);u.volume=m.v;
+      const gap=l.mood==='tense'?450:(lines[i]&&lines[i].who!==l.who)?380:160;
+      u.onend=()=>{spT=setTimeout(next,gap)};u.onerror=()=>{spT=setTimeout(next,50)};
+      speechSynthesis.speak(u);
+    };
+    next();
   }catch(e){}
 }
+/* ---------- crowd: generated ambience + reactions; real clips used if uploaded ---------- */
+const CROWD={ctx:null,master:null,amb:null,clips:{},tried:false};
+function crowdInit(vol){
+  if(CROWD.ctx){CROWD.master.gain.value=vol;if(CROWD.ctx.state==='suspended')CROWD.ctx.resume();return true}
+  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
+    const ctx=new C();CROWD.ctx=ctx;CROWD.master=ctx.createGain();CROWD.master.gain.value=vol;CROWD.master.connect(ctx.destination);
+    // 3 s of pink-ish noise, reused by every sound
+    const n=ctx.sampleRate*3,buf=ctx.createBuffer(1,n,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0;
+    for(let i=0;i<n;i++){const w=Math.random()*2-1;b0=.997*b0+w*.029;b1=.985*b1+w*.032;b2=.95*b2+w*.048;d[i]=(b0+b1+b2+w*.02)*.9}
+    CROWD.noise=buf;
+    // optional real recordings next to index.html
+    if(!CROWD.tried){CROWD.tried=true;for(const k of ['ambience','roar','cheer','groan'])fetch('crowd-'+k+'.mp3').then(r=>r.ok?r.arrayBuffer():null).then(a=>a&&ctx.decodeAudioData(a)).then(b=>{if(b){CROWD.clips[k]=b;if(k==='ambience'&&CROWD.amb)crowdAmbience(true)}}).catch(()=>{})}
+    crowdAmbience(false);return true}catch(e){return false}
+}
+function noiseSrc(loop){const s=CROWD.ctx.createBufferSource();s.buffer=CROWD.noise;s.loop=!!loop;s.playbackRate.value=.9+Math.random()*.2;return s}
+function crowdAmbience(restart){
+  const ctx=CROWD.ctx;if(!ctx)return;
+  if(CROWD.amb){try{CROWD.amb.forEach(n=>n.stop())}catch(e){}CROWD.amb=null}
+  if(CROWD.clips.ambience){const s=ctx.createBufferSource();s.buffer=CROWD.clips.ambience;s.loop=true;const g=ctx.createGain();g.gain.value=.5;s.connect(g).connect(CROWD.master);s.start();CROWD.amb=[s];return}
+  // murmur: several bands of noise, each drifting in loudness like groups of people talking
+  const nodes=[];
+  [[420,1.2],[800,1.4],[1500,1.8]].forEach(([f,q],i)=>{
+    const s=noiseSrc(true),bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;
+    const g=ctx.createGain();g.gain.value=.05;const lfo=ctx.createOscillator();lfo.frequency.value=.13+i*.07;const lg=ctx.createGain();lg.gain.value=.025;
+    lfo.connect(lg).connect(g.gain);s.connect(bp).connect(g).connect(CROWD.master);s.start(0,Math.random()*2);lfo.start();nodes.push(s,lfo)});
+  CROWD.amb=nodes;
+}
+function crowdSwell(peak,attack,hold,decay,lo,hi){
+  const ctx=CROWD.ctx,t=ctx.currentTime;
+  if(CROWD.clips.roar&&peak>.5){const s=ctx.createBufferSource();s.buffer=CROWD.clips.roar;const g=ctx.createGain();g.gain.value=Math.min(1,peak);s.connect(g).connect(CROWD.master);s.start();return}
+  for(const [f,q] of [[lo,0.9],[(lo+hi)/2,1.1],[hi,1.3]]){
+    const s=noiseSrc(true),bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.setValueAtTime(f*.8,t);bp.frequency.linearRampToValueAtTime(f*1.15,t+attack);bp.Q.value=q;
+    const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak*.35,t+attack);g.gain.setValueAtTime(peak*.35,t+attack+hold);g.gain.exponentialRampToValueAtTime(.001,t+attack+hold+decay);
+    s.connect(bp).connect(g).connect(CROWD.master);s.start(t,Math.random()*2);s.stop(t+attack+hold+decay+.1)}
+}
+function crowdApplause(dur,dens,level){
+  const ctx=CROWD.ctx,t0=ctx.currentTime;
+  if(CROWD.clips.cheer){const s=ctx.createBufferSource();s.buffer=CROWD.clips.cheer;const g=ctx.createGain();g.gain.value=level;s.connect(g).connect(CROWD.master);s.start();return}
+  // claps: many tiny bursts of bright noise, thinning out at the end
+  const N=Math.floor(dur*dens);
+  for(let i=0;i<N;i++){const p=i/N,t=t0+.15+dur*(Math.pow(p,1.4));
+    const s=noiseSrc(false),hp=ctx.createBiquadFilter();hp.type='bandpass';hp.frequency.value=1200+Math.random()*1800;hp.Q.value=1.5;
+    const g=ctx.createGain();const a=level*(1-p*.8)*(.4+Math.random()*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.004);g.gain.exponentialRampToValueAtTime(.001,t+.05);
+    s.connect(hp).connect(g).connect(CROWD.master);s.start(t,Math.random()*2.5);s.stop(t+.07)}
+}
+function crowdGroan(){const ctx=CROWD.ctx;if(CROWD.clips.groan){const s=ctx.createBufferSource();s.buffer=CROWD.clips.groan;s.connect(CROWD.master);s.start();return}crowdSwell(.35,.25,.4,1.6,250,700)}
+function crowdEvent(f,cfg){
+  if(!cfg.crowd||!CROWD.ctx)return;
+  if(CROWD.ctx.state==='suspended')CROWD.ctx.resume();
+  const t=f.type;
+  if(t==='6'){crowdSwell(1,.35,1.4,3.2,500,1900);crowdApplause(4,60,.5)}
+  else if(t==='4'){crowdSwell(.75,.3,.9,2.4,500,1700);crowdApplause(3,45,.4)}
+  else if(t==='W'){crowdSwell(.95,.15,1.2,3,450,1800);crowdApplause(3.5,55,.45)}
+  else if(t==='0'&&Math.random()<.25)crowdGroan();
+  if(f.ms)crowdApplause(6,40,.5);
+  if(f.res){crowdSwell(1,.5,2.5,4,450,1800);crowdApplause(8,45,.55)}
+  else if(f.ie)crowdApplause(5,35,.4);
+}
+function crowdStop(){try{if(CROWD.amb)CROWD.amb.forEach(n=>n.stop());CROWD.amb=null;if(CROWD.ctx){CROWD.ctx.close();CROWD.ctx=null}}catch(e){}}
 function pop(f){
   const el=$('#pop');if(!el)return;
   let w='',cls='',d='';
@@ -713,6 +855,7 @@ function pop(f){
 function ovEvent(f){
   pop(f);
   speak(compose(f,ovCfg),ovCfg);
+  crowdEvent(f,ovCfg);
   if(f.ie){ovBoard(true);clearTimeout(boardT);boardT=setTimeout(()=>ovBoard(false),(f.res?60000:20000)+100)}
 }
 function ovUpdate(){
@@ -734,7 +877,7 @@ document.addEventListener('change',e=>{
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
     if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
-    if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
+    if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
     saveSt();const L=$('#st_link');if(L)L.value=ovLink();
   }
 });
@@ -789,7 +932,11 @@ document.addEventListener('click',async e=>{
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
     case 'copy':{const txt=isPast()?withPast(()=>hlText(v==='ch')):hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
-    case 'sttest':{const f={type:'6',team:0,bat:0,bowl:0,br:42,bb:23,score:'0-0'};if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak([{who:'A',text:'SIX! Into the crowd!'},{who:'B',text:'That one is still travelling, my friend.'}],{voice:true});break}
+    case 'crowdtest':{crowdInit(stCfg.cvol);crowdEvent({type:v},{crowd:true});break}
+    case 'crowdoff':crowdStop();break;
+    case 'sttest':{const tf=match?0:null;const demo={team:0,bat:0,bowl:0,br:42,bb:23,score:'87-3',i:1e9,inn:0,lb:40,lg:true};
+      const f=v==='W'?Object.assign(demo,{type:'W',how:'caught',out:0,or:42,ob:23,fn:'the keeper'}):Object.assign(demo,{type:v});
+      if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak(beats('A',"tense:Up in the air...|hype:and that is GONE! Six!",{},'big').concat(beats('B',"warm:Absolutely magnificent.",{},'warm')),Object.assign({},stCfg,{voice:true}));break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
     case 'signout':firebase.auth().signOut();break;
     case 'signup':{const m=$('#lmsg'),em=$('#le').value.trim(),pw=$('#lp').value;if(!em||pw.length<6){m.textContent='Enter an email and a password of 6+ characters.';break}
