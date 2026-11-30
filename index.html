@@ -485,35 +485,52 @@ function hlItems(){
   const ovb=f=>{if(f.lb==null)return '';const n=f.lg?f.lb-1:f.lb;return Math.floor(n/6)+'.'+(n%6+1)};
   S.feed.forEach(f=>{
     const b=nm(f.team,f.bat),bo=nm(1-f.team,f.bowl),o=f.type==='end'?'':ovb(f);
-    if(f.type==='4')out.push({t:f.t,k:'FOUR',x:`${b} off ${bo}`,s:f.score,o});
-    if(f.type==='6')out.push({t:f.t,k:'SIX',x:`${b} off ${bo}`,s:f.score,o});
-    if(f.type==='W')out.push({t:f.t,k:'WICKET',x:`${nm(f.team,f.out)} ${f.dis} ${f.or} (${f.ob})`,s:f.score,o});
-    if(f.ms)out.push({t:f.t,k:f.ms>=100?'HUNDRED':'FIFTY',x:`${b} reaches ${f.ms}`,s:f.score,o});
-    if(f.ie)out.push({t:f.t,k:f.res?'RESULT':'INNINGS END',x:f.res||`${tn(f.team)} ${f.score}`,s:f.score,o});
+    const base={t:f.t,s:f.score,o,tm:f.team,bt:f.team+':'+f.bat,bw:(1-f.team)+':'+f.bowl};
+    if(f.type==='4')out.push(Object.assign({},base,{k:'FOUR',ty:'4',x:`${b} off ${bo}`}));
+    if(f.type==='6')out.push(Object.assign({},base,{k:'SIX',ty:'6',x:`${b} off ${bo}`}));
+    if(f.type==='W')out.push(Object.assign({},base,{k:'WICKET',ty:'W',bt:f.team+':'+f.out,x:`${nm(f.team,f.out)} ${f.dis} ${f.or} (${f.ob})`}));
+    if(f.ms)out.push(Object.assign({},base,{k:f.ms>=100?'HUNDRED':'FIFTY',ty:'MS',bw:null,x:`${b} reaches ${f.ms}`}));
+    if(f.ie)out.push(Object.assign({},base,{k:f.res?'RESULT':'INNINGS END',ty:'IE',bt:null,bw:null,x:f.res||`${tn(f.team)} ${f.score}`}));
   });
   (match.ev||[]).forEach((e,i)=>{if(e.k!=='mark')return;let last=null;for(const f of S.feed){if(f.i<i)last=f;else break}
-    out.push({t:e.t,k:'MARKED',x:e.note||'Moment to check',s:last?last.score:'0-0',o:last&&last.lb!=null?ovs(last.lb):''})});
+    out.push({t:e.t,k:'MARKED',ty:'MK',x:e.note||'Moment to check',s:last?last.score:'0-0',o:last&&last.lb!=null?ovs(last.lb):'',tm:last?last.team:null,bt:null,bw:null})});
   out.sort((a,b)=>a.t-b.t);
   out.forEach(x=>{x.t-=hlLead*1000});
   return out;
 }
+let hlF={tm:'',bt:'',bw:'',ty:''};
+const hlFilter=L=>L.filter(h=>(hlF.tm===''||String(h.tm)===hlF.tm)&&(!hlF.bt||h.bt===hlF.bt)&&(!hlF.bw||h.bw===hlF.bw)&&(!hlF.ty||h.ty===hlF.ty||(hlF.ty==='B'&&(h.ty==='4'||h.ty==='6'))));
 const clock=ms=>{ms=Math.max(0,ms);const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function hlText(chapters){
-  const L=hlItems(),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
+  const L=hlFilter(hlItems()),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
   if(!chapters)return L.map(h=>`${clock(h.t-base)}  ${h.o?h.o+' ov  ':''}${h.k} – ${h.x} (${h.s})`).join('\n');
   const out=['0:00 Match start'];let last=0;
   L.forEach(h=>{const d=h.t-base;if(d-last>=10000){out.push(`${clock(d)} ${h.k} – ${h.x}${h.o?' ('+h.o+')':''}`);last=d}});
   return out.join('\n');
 }
 function rHl(){
-  const L=hlItems(),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
+  const all=hlItems(),L=hlFilter(all),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
+  const pname=k=>{const [t,p]=k.split(':').map(Number);return nm(t,p)+' ('+(match.teams[t].short||tn(t))+')'};
+  const uniq=(key)=>[...new Set(all.map(h=>h[key]).filter(v=>v!=null))];
+  const opt=(v,t,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(t)}</option>`;
+  const teamsSel=match?[0,1].map(t=>opt(t,tn(t),hlF.tm)).join(''):'';
+  const batSel=uniq('bt').map(k=>[k,pname(k)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,hlF.bt)).join('');
+  const bowlSel=uniq('bw').map(k=>[k,pname(k)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,hlF.bw)).join('');
+  const T=[['','All'],['B','4s & 6s'],['4','4s'],['6','6s'],['W','Wickets'],['MS','50s & 100s'],['MK','Marked']];
+  const active=hlF.tm!==''||hlF.bt||hlF.bw||hlF.ty;
   app.innerHTML=head(liveLine())+`<div class="band"><div class="card"><h2>Highlights log</h2>
   <p class="sm mute">${live.streamStart?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
   <div class="row" style="margin-bottom:12px;align-items:center"><label for="hllead" style="margin:0">Start each clip</label><input id="hllead" type="number" min="0" max="120" step="5" inputmode="numeric" value="${hlLead}" style="width:90px"><span class="sm">seconds before it was scored</span></div>
   <p class="sm mute" style="margin-top:0">Covers the gap between the shot, the umpire's signal and the scorer's tap. 20 seconds suits most club games; raise it if your scorer is slower.</p>
-  <div class="row" style="margin-bottom:10px"><button class="pri" data-a="copy" data-v="ch">Copy as YouTube chapters</button><button data-a="copy" data-v="all">Copy full list</button></div>
-  <ul class="hl">${L.map(h=>`<li><span class="ts">${clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s)})</span></li>`).join('')||'<li class="mute">Boundaries, wickets and milestones will appear here as you score.</li>'}</ul>
-  <p class="sm mute">YouTube chapters need the first entry at 0:00, at least three entries and 10 seconds between them; the copy follows those rules. Paste into the video description after the stream ends.</p>
+  <h3 style="margin-top:16px">Filter</h3>
+  <div class="row" style="gap:6px;margin-bottom:10px">${T.map(([v,t])=>`<button data-a="hlty" data-v="${v}" class="${hlF.ty===v?'on':''}" style="min-height:38px;padding:0 12px">${t}</button>`).join('')}</div>
+  <div class="grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+   <div><label for="hl_tm" style="margin-top:0">Batting team</label><select id="hl_tm"><option value="">All teams</option>${teamsSel}</select></div>
+   <div><label for="hl_bt" style="margin-top:0">Batter</label><select id="hl_bt"><option value="">All batters</option>${batSel}</select></div>
+   <div><label for="hl_bw" style="margin-top:0">Bowler</label><select id="hl_bw"><option value="">All bowlers</option>${bowlSel}</select></div></div>
+  <div class="row" style="margin:12px 0 10px"><button class="pri" data-a="copy" data-v="ch">Copy as YouTube chapters</button><button data-a="copy" data-v="all">Copy ${active?'filtered':'full'} list</button>${active?'<button data-a="hlclear">Clear filters</button>':''}<span class="sm mute">${L.length} of ${all.length} moments</span></div>
+  <ul class="hl">${L.map(h=>`<li><span class="ts">${clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s)})</span></li>`).join('')||`<li class="mute">${all.length?'Nothing matches these filters.':'Boundaries, wickets and milestones will appear here as you score.'}</li>`}</ul>
+  <p class="sm mute">YouTube chapters need the first entry at 0:00, at least three entries and 10 seconds between them; the copy follows those rules. Copies use the current filter, so you can grab one player's moments for a reel.</p>
   <textarea id="cp" style="display:none;margin-top:10px" readonly></textarea></div></div>`;
 }
 
@@ -678,6 +695,7 @@ function ovUpdate(){
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.fill)fillTeam(t.dataset.fill,t.value);
+  if(t.id==='hl_tm'){hlF.tm=t.value;render()}if(t.id==='hl_bt'){hlF.bt=t.value;render()}if(t.id==='hl_bw'){hlF.bw=t.value;render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
     if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
@@ -731,6 +749,8 @@ document.addEventListener('click',async e=>{
     case 'golive':setLive({streamStart:live.streamStart?null:now});break;
     case 'showcard':setLive({show:live.show==='card'?'':'card'});break;
     case 'golivematch':subMatch(v);setLive({matchId:v,streamStart:null,show:''});location.hash='score';break;
+    case 'hlty':hlF.ty=v;render();break;
+    case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
     case 'copy':{const txt=hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
     case 'sttest':{const f={type:'6',team:0,bat:0,bowl:0,br:42,bb:23,score:'0-0'};if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak([{who:'A',text:'SIX! Into the crowd!'},{who:'B',text:'That one is still travelling, my friend.'}],{voice:true});break}
