@@ -255,7 +255,7 @@ function subMatch(id){
 }
 function subList(){
   if(unsubList||!db)return;
-  unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home')render()});
+  unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home'||isPast())render()});
   db.teams(a=>{teams=a;
     if(view==='new')for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML='<option value="">New team…</option>'+teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');sel.value=cur}}
   });
@@ -273,9 +273,23 @@ function render(){
   if(cfgMissing){app.innerHTML=`<div class="band"><h1>One setup step left</h1><p>Paste your Firebase web config into <b>config.js</b> (see SETUP.md), upload it, then reload this page.</p></div>`;return}
   if(!ready||!authReady){return}
   if(!user){rLogin();return}
+  if(isPast()){rPast();return}
   ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream}[view]||rHome)();
 }
-function head(inner){return `<div class="top"><div class="band">${nav()}${inner||''}</div></div>`}
+let pastBar='',pastTab='card';
+const isPast=()=>view.startsWith('past-');
+function withPast(fn){
+  const id=view.slice(5),pm=matches.find(x=>x.id===id);if(!pm)return null;
+  const m0=match,s0=S;match=pm;S=compute(pm);
+  try{return fn()}finally{match=m0;S=s0}
+}
+function rPast(){
+  const id=view.slice(5);
+  if(!matches.find(x=>x.id===id)){app.innerHTML=head(`<h1 style="color:#fff">Match</h1>`)+`<div class="band"><p class="mute">Loading match… If it doesn't appear, it may be older than the last 30 matches.</p><a class="btn" href="#home">← Back</a></div>`;return}
+  pastBar=`<div class="row" style="margin:6px 0 10px"><a class="btn" href="#home" style="min-height:36px">← Back</a><button data-a="pasttab" data-v="card" class="${pastTab==='card'?'on':''}" style="min-height:36px">Scorecard</button><button data-a="pasttab" data-v="hl" class="${pastTab==='hl'?'on':''}" style="min-height:36px">Highlights</button><span class="sm" style="color:#cfe3d8">Viewing a past match · read-only</span></div>`;
+  try{withPast(()=>pastTab==='hl'?rHl():rCard())}finally{pastBar=''}
+}
+function head(inner){return `<div class="top"><div class="band">${nav()}${pastBar}${inner||''}</div></div>`}
 
 function liveLine(){
   if(!match||!S||!S.cur)return '';
@@ -299,7 +313,7 @@ function rHome(){
    <p class="sm">When you go live, tap <b>Stream is live now</b> on the score screen so highlight timestamps line up with the video.</p>
    <p class="sm mute">Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p></div>
   </div>
-  <div class="card list" style="margin-top:14px"><h2>Recent matches</h2>${matches.length?matches.map(x=>`<div class="item"><div><b>${esc(x.title||'Match')}</b> <span class="mute sm">${esc(x.teams[0].name)} v ${esc(x.teams[1].name)} · ${new Date(x.created).toLocaleDateString('en-GB')}</span></div><div class="row">${x.id===curId?'<span class="sm" style="color:var(--g2);font-weight:700">LIVE</span>':`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}</div></div>`).join(''):'<p class="mute">No matches yet. Start one with + New match.</p>'}</div></div>`;
+  <div class="card list" style="margin-top:14px"><h2>Recent matches</h2>${matches.length?matches.map(x=>`<div class="item"><div><b>${esc(x.title||'Match')}</b> <span class="mute sm">${esc(x.teams[0].name)} v ${esc(x.teams[1].name)} · ${new Date(x.created).toLocaleDateString('en-GB')}</span>${(()=>{try{const r=compute(x).result;return r?`<br><span class="sm" style="color:var(--g2);font-weight:600">${esc(r)}</span>`:''}catch(e){return ''}})()}</div><div class="row"><a class="btn" href="#past-${esc(x.id)}">View</a>${x.id===curId?'<span class="sm" style="color:var(--g2);font-weight:700">LIVE</span>':`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}</div></div>`).join(''):'<p class="mute">No matches yet. Start one with + New match.</p>'}</div></div>`;
 }
 
 function teamFields(k,label){
@@ -499,17 +513,19 @@ function hlItems(){
   return out;
 }
 let hlF={tm:'',bt:'',bw:'',ty:''};
+const hlStart=()=>match&&(match.streamStart||(match.id===live.matchId?live.streamStart:null))||null;
+const hlBase=()=>hlStart()||(S&&S.feed[0]&&S.feed[0].t)||0;
 const hlFilter=L=>L.filter(h=>(hlF.tm===''||String(h.tm)===hlF.tm)&&(!hlF.bt||h.bt===hlF.bt)&&(!hlF.bw||h.bw===hlF.bw)&&(!hlF.ty||h.ty===hlF.ty||(hlF.ty==='B'&&(h.ty==='4'||h.ty==='6'))));
 const clock=ms=>{ms=Math.max(0,ms);const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function hlText(chapters){
-  const L=hlFilter(hlItems()),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
+  const L=hlFilter(hlItems()),base=hlBase();
   if(!chapters)return L.map(h=>`${clock(h.t-base)}  ${h.o?h.o+' ov  ':''}${h.k} – ${h.x} (${h.s})`).join('\n');
   const out=['0:00 Match start'];let last=0;
   L.forEach(h=>{const d=h.t-base;if(d-last>=10000){out.push(`${clock(d)} ${h.k} – ${h.x}${h.o?' ('+h.o+')':''}`);last=d}});
   return out.join('\n');
 }
 function rHl(){
-  const all=hlItems(),L=hlFilter(all),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
+  const all=hlItems(),L=hlFilter(all),base=hlBase();
   const pname=k=>{const [t,p]=k.split(':').map(Number);return nm(t,p)+' ('+(match.teams[t].short||tn(t))+')'};
   const uniq=(key)=>[...new Set(all.map(h=>h[key]).filter(v=>v!=null))];
   const opt=(v,t,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(t)}</option>`;
@@ -519,7 +535,7 @@ function rHl(){
   const T=[['','All'],['B','4s & 6s'],['4','4s'],['6','6s'],['W','Wickets'],['MS','50s & 100s'],['MK','Marked']];
   const active=hlF.tm!==''||hlF.bt||hlF.bw||hlF.ty;
   app.innerHTML=head(liveLine())+`<div class="band"><div class="card"><h2>Highlights log</h2>
-  <p class="sm mute">${live.streamStart?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
+  <p class="sm mute">${hlStart()?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
   <div class="row" style="margin-bottom:12px;align-items:center"><label for="hllead" style="margin:0">Start each clip</label><input id="hllead" type="number" min="0" max="120" step="5" inputmode="numeric" value="${hlLead}" style="width:90px"><span class="sm">seconds before it was scored</span></div>
   <p class="sm mute" style="margin-top:0">Covers the gap between the shot, the umpire's signal and the scorer's tap. 20 seconds suits most club games; raise it if your scorer is slower.</p>
   <h3 style="margin-top:16px">Filter</h3>
@@ -746,13 +762,14 @@ document.addEventListener('click',async e=>{
       try{await db.doc('settings/dls').set({rows:tb.map(r=>r.join(','))});dlsTab=tb;msg.textContent=`Saved. Check: 50 overs, 0 wickets = ${tb[50][0]}%; 20 overs, 0 wickets = ${tb[20][0]}%.`}catch(x){msg.textContent='Could not save the table.'}break}
     case 'endmok':push({k:'end',res:v,t:now});break;
     case 'endmtxt':{const t=($('#endtxt').value||'').trim();if(!t){toast('Type the result first');break}push({k:'end',res:t.slice(0,120),t:now});break}
-    case 'golive':setLive({streamStart:live.streamStart?null:now});break;
+    case 'golive':{const v2=live.streamStart?null:now;if(match){if(v2)match.streamStart=v2;else delete match.streamStart;save()}setLive({streamStart:v2});break}
     case 'showcard':setLive({show:live.show==='card'?'':'card'});break;
     case 'golivematch':subMatch(v);setLive({matchId:v,streamStart:null,show:''});location.hash='score';break;
+    case 'pasttab':pastTab=v;render();break;
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
-    case 'copy':{const txt=hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
+    case 'copy':{const txt=isPast()?withPast(()=>hlText(v==='ch')):hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
     case 'sttest':{const f={type:'6',team:0,bat:0,bowl:0,br:42,bb:23,score:'0-0'};if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak([{who:'A',text:'SIX! Into the crowd!'},{who:'B',text:'That one is still travelling, my friend.'}],{voice:true});break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
     case 'signout':firebase.auth().signOut();break;
@@ -763,6 +780,7 @@ document.addEventListener('click',async e=>{
 function route(){
   const h=(location.hash||'#home').slice(1)||'home';
   if(view==='overlay'&&h!=='overlay'){ovBuilt=false;ovOn=false;location.reload();return}
+  if(h!==view&&(h.startsWith('past-')||view.startsWith('past-')))hlF={tm:'',bt:'',bw:'',ty:''};
   view=h;sheet=null;render();
 }
 addEventListener('hashchange',route);
@@ -771,7 +789,7 @@ function mkDb(rt){
   const snap=s=>({exists:s.exists(),data:()=>s.val(),metadata:{hasPendingWrites:false}});
   return{
     doc:p=>({set:o=>rt.ref(p).set(JSON.parse(JSON.stringify(o))),onSnapshot:(fn,err)=>{const r=rt.ref(p),cb=s=>fn(snap(s));r.on('value',cb,err||(()=>{}));return()=>r.off('value',cb)}}),
-    matchesList:fn=>{const q=rt.ref('matches').orderByChild('created').limitToLast(15),cb=s=>{const a=[];s.forEach(c=>{a.push(c.val())});fn(a.reverse())};q.on('value',cb,()=>{});return()=>q.off('value',cb)},
+    matchesList:fn=>{const q=rt.ref('matches').orderByChild('created').limitToLast(30),cb=s=>{const a=[];s.forEach(c=>{a.push(c.val())});fn(a.reverse())};q.on('value',cb,()=>{});return()=>q.off('value',cb)},
     teams:fn=>{rt.ref('teams').on('value',s=>{const a=[];s.forEach(c=>{a.push(Object.assign({id:c.key},c.val()))});fn(a)},()=>{})}
   };
 }
