@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Club Cricket Scorer</title>
+<title>Pitch Comedians Scorer</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b3b2c">
+<meta name="apple-mobile-web-app-title" content="Pitch Comedians">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -255,7 +263,7 @@ function subMatch(id){
 }
 function subList(){
   if(unsubList||!db)return;
-  unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home'||isPast())render()});
+  unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home'||view==='matches'||isPast())render()});
   db.teams(a=>{teams=a;
     if(view==='new')for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML='<option value="">New team…</option>'+teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');sel.value=cur}}
   });
@@ -264,7 +272,7 @@ function onData(){if(view==='new'||view==='dls')return;if(view==='overlay')ovUpd
 
 /* ---------- views ---------- */
 function nav(){
-  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['stream','Stream']];
+  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['matches','Matches'],['stream','Stream']];
   return '<nav>'+L.map(([h,t])=>`<a href="#${h}" class="${view===h?'cur':''}">${t}</a>`).join('')+'</nav>';
 }
 function render(){
@@ -274,7 +282,7 @@ function render(){
   if(!ready||!authReady){return}
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
-  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream}[view]||rHome)();
+  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
 const isPast=()=>view.startsWith('past-');
@@ -286,7 +294,7 @@ function withPast(fn){
 function rPast(){
   const id=view.slice(5);
   if(!matches.find(x=>x.id===id)){app.innerHTML=head(`<h1 style="color:#fff">Match</h1>`)+`<div class="band"><p class="mute">Loading match… If it doesn't appear, it may be older than the last 30 matches.</p><a class="btn" href="#home">← Back</a></div>`;return}
-  pastBar=`<div class="row" style="margin:6px 0 10px"><a class="btn" href="#home" style="min-height:36px">← Back</a><button data-a="pasttab" data-v="card" class="${pastTab==='card'?'on':''}" style="min-height:36px">Scorecard</button><button data-a="pasttab" data-v="hl" class="${pastTab==='hl'?'on':''}" style="min-height:36px">Highlights</button><span class="sm" style="color:#cfe3d8">Viewing a past match · read-only</span></div>`;
+  pastBar=`<div class="row" style="margin:6px 0 10px"><a class="btn" href="#matches" style="min-height:36px">← Back</a><button data-a="pasttab" data-v="card" class="${pastTab==='card'?'on':''}" style="min-height:36px">Scorecard</button><button data-a="pasttab" data-v="hl" class="${pastTab==='hl'?'on':''}" style="min-height:36px">Highlights</button><span class="sm" style="color:#cfe3d8">Viewing a past match · read-only</span></div>`;
   try{withPast(()=>pastTab==='hl'?rHl():rCard())}finally{pastBar=''}
 }
 function head(inner){return `<div class="top"><div class="band">${nav()}${pastBar}${inner||''}</div></div>`}
@@ -302,18 +310,29 @@ function liveLine(){
 }
 
 function rHome(){
-  const m=match;
-  app.innerHTML=head(`<h1 style="color:#fff">Club Cricket Scorer</h1><p style="color:#cfe3d8;margin:0">Ball-by-ball scoring that drives your YouTube and Facebook overlay, commentary and highlights.</p>`)+
-  `<div class="band"><div class="grid2">
-   <div class="card"><h2>Live match</h2>${m&&S&&S.cur?`<p><b>${esc(m.title||'Match')}</b><br>${esc(tn(0))} v ${esc(tn(1))}</p><p class="big" style="font-size:44px;color:var(--g2)">${S.cur.runs}-${S.cur.w} <small style="color:var(--mute)">${ovs(S.cur.lb)} ov</small></p>${S.result?`<p><b>${esc(S.result)}</b></p>`:''}<div class="row"><a class="btn pri" href="#score">Resume scoring</a><a class="btn" href="#card">Scorecard</a></div>`:`<p class="mute">No match is live.</p>`}
-   <div class="row" style="margin-top:12px"><a class="btn ${m?'':'pri'}" href="#new">+ New match</a></div></div>
-   <div class="card"><h2>Going live</h2>
-   <p class="sm"><b>Phone or iPad only:</b> stream from a second phone with the free PRISM Live Studio app, and add this app's overlay link as a Web widget. Open <a href="#stream">Stream</a> for the link and step-by-step setup.</p>
-   <p class="sm"><b>Laptop:</b> add the same overlay link in OBS as a Browser Source.</p>
-   <p class="sm">When you go live, tap <b>Stream is live now</b> on the score screen so highlight timestamps line up with the video.</p>
-   <p class="sm mute">Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p></div>
-  </div>
-  <div class="card list" style="margin-top:14px"><h2>Recent matches</h2>${matches.length?matches.map(x=>`<div class="item"><div><b>${esc(x.title||'Match')}</b> <span class="mute sm">${esc(x.teams[0].name)} v ${esc(x.teams[1].name)} · ${new Date(x.created).toLocaleDateString('en-GB')}</span>${(()=>{try{const r=compute(x).result;return r?`<br><span class="sm" style="color:var(--g2);font-weight:600">${esc(r)}</span>`:''}catch(e){return ''}})()}</div><div class="row"><a class="btn" href="#past-${esc(x.id)}">View</a>${x.id===curId?'<span class="sm" style="color:var(--g2);font-weight:700">LIVE</span>':`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}</div></div>`).join(''):'<p class="mute">No matches yet. Start one with + New match.</p>'}</div></div>`;
+  const m=match,inPlay=m&&S&&S.cur&&!S.done&&(S.feed.length>0||S.cur.st!=null);
+  const fresh=m&&S&&S.cur&&!S.done&&!inPlay;
+  app.innerHTML=`<div class="top"><div class="band">${nav()}</div></div>
+  <div class="band" style="text-align:center;padding-top:clamp(24px,5vw,56px)">
+    <img src="logo.png" alt="Pitch Comedians" width="260" height="260" style="width:min(260px,62vw);height:auto;filter:drop-shadow(0 10px 24px rgba(0,0,0,.35))">
+    <h1 style="margin:18px 0 4px">Pitch Comedians Scorer</h1>
+    <p class="mute" style="margin:0 0 22px">Chai, banter and a bit of cricket. Live on YouTube.</p>
+    <a class="btn pri" href="#new" style="min-height:56px;font-size:19px;padding:0 28px">+ Start a new match</a>
+    ${inPlay||fresh?`<div class="card" style="max-width:520px;margin:26px auto 0;text-align:left">
+      <div class="sm" style="color:var(--g2);font-weight:700">${inPlay?'IN PROGRESS':'READY TO START'}</div>
+      <div style="font-weight:700;margin-top:2px">${esc(m.title||'Match')} · ${esc(tn(0))} v ${esc(tn(1))}</div>
+      ${inPlay?`<div class="big" style="font-size:40px;color:var(--g2)">${esc(m.teams[S.cur.bat].short||tn(S.cur.bat))} ${S.cur.runs}-${S.cur.w} <small style="color:var(--mute)">${ovs(S.cur.lb)} ov</small></div>`:''}
+      <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
+    <p style="margin-top:26px"><a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
+    <p class="sm mute">Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+  </div>`;
+}
+function rMatches(){
+  app.innerHTML=head(`<h1 style="color:#fff">Recent matches</h1>`)+`<div class="band"><div class="card list">${matches.length?matches.map(x=>{
+    let r='',sc='';try{const c=compute(x);r=c.result;if(!r&&c.cur&&c.feed.length)sc=`${x.teams[c.cur.bat].short||x.teams[c.cur.bat].name} ${c.cur.runs}-${c.cur.w} (${ovs(c.cur.lb)} ov) · in progress`}catch(e){}
+    return `<div class="item"><div><b>${esc(x.title||'Match')}</b> <span class="mute sm">${esc(x.teams[0].name)} v ${esc(x.teams[1].name)} · ${new Date(x.created).toLocaleDateString('en-GB')}</span>${r?`<br><span class="sm" style="color:var(--g2);font-weight:600">${esc(r)}</span>`:sc?`<br><span class="sm mute">${esc(sc)}</span>`:''}</div>
+    <div class="row"><a class="btn" href="#past-${esc(x.id)}">View</a>${x.id===curId?`<span class="sm" style="color:var(--g2);font-weight:700">${r?'ON THE OVERLAY':'LIVE'}</span>`:`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}</div></div>`}).join(''):'<p class="mute">No matches yet. Start one from Home.</p>'}
+  <p class="sm mute" style="margin-bottom:0">View opens a match read-only. Make live switches the scorer and the stream overlay to that match.</p></div></div>`;
 }
 
 function teamFields(k,label){
