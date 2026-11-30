@@ -178,7 +178,7 @@ function compute(m){
     I.over.push(sym);
     I.fh=x==='nb'?!!m.freeHit:(x==='wd'?I.fh:false);
     if(ran%2===1)[I.st,I.ns]=[I.ns,I.st];
-    const f={i,t:e.t,type:e.w?'W':bnd?String(r):(x||(r?'r':'0')),runs:tot,bat:sp,bowl:bp,team:I.bat,inn:S.inn.length-1,br:bt.r,bb:bt.b};
+    const f={i,lg:legal,t:e.t,type:e.w?'W':bnd?String(r):(x||(r?'r':'0')),runs:tot,bat:sp,bowl:bp,team:I.bat,inn:S.inn.length-1,br:bt.r,bb:bt.b};
     if(e.w){
       const op=e.w.p,ob=B(op),how=e.w.how,fn=e.w.f!=null?nmm(m,I.fld,e.w.f):'',bn=nmm(m,I.fld,bp);
       ob.how=how==='bowled'?'b '+bn:how==='caught'?(e.w.f===bp?'c & b '+bn:'c '+fn+' b '+bn):how==='lbw'?'lbw b '+bn:how==='stumped'?'st '+fn+' b '+bn:how==='hit wicket'?'hit wicket b '+bn:how==='run out'?'run out'+(fn?' ('+fn+')':''):how;
@@ -460,9 +460,9 @@ function rScore(){
    <div class="l-body">${body}</div>
    <div class="l-ctrl">${!S.done?`<div class="card"><h3>Match</h3><div class="row">${!I.closed?'<button data-a="end">End innings</button>':''}${S.inn.length===2?'<button data-a="dls">DLS / reduce overs</button>':''}<button class="dang" data-a="endm">End match</button><button data-a="undo">↶ Undo last</button></div><p class="sm mute" style="margin:8px 0 0">Innings end by themselves on overs, all out or target reached. Use these for declarations, rain or a concession.</p></div>`:''}
    <div class="card" style="margin-top:14px"><h3>Stream</h3><div class="row">
-    <button data-a="golive" class="${live.streamStart?'on':''}">${live.streamStart?'Live since '+new Date(live.streamStart).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Stream is live now'}</button>
+    <button data-a="mark">★ Mark moment</button><button data-a="golive" class="${live.streamStart?'on':''}">${live.streamStart?'Live since '+new Date(live.streamStart).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Stream is live now'}</button>
     <button data-a="showcard" class="${live.show==='card'?'on':''}">${live.show==='card'?'Hide scorecard':'Scorecard on stream'}</button></div>
-    <p class="sm mute" style="margin:8px 0 0">Mark the moment you go live so highlight timestamps match the YouTube video.</p></div></div></div></div>`;
+    <p class="sm mute" style="margin:8px 0 0">Tap “Stream is live now” the moment you go live. Use ★ Mark moment for anything worth a clip that isn't scored: a dropped catch, a great stop, a near miss.</p></div></div></div></div>`;
 }
 
 function rCard(){
@@ -478,33 +478,41 @@ function rCard(){
     ${I.bo_ord.map(p=>{const b=I.bw[p];return `<tr><td><b>${esc(nm(I.fld,p))}</b></td><td class="r">${ovs(b.b)}</td><td class="r">${b.m}</td><td class="r">${b.r}</td><td class="r"><b>${b.w}</b></td><td class="r">${rr(b.r,b.b)}</td><td class="r">${b.wd}</td><td class="r">${b.nb}</td></tr>`}).join('')}</tbody></table></div></div>`}).join('')+(S.result?`<div class="card"><h2>${esc(S.result)}</h2></div>`:'')+'</div>';
 }
 
+let hlLead=20;try{const v=parseInt(localStorage.getItem('hllead'),10);if(v>=0&&v<=120)hlLead=v}catch(e){}
 function hlItems(){
   if(!S)return[];
   const out=[];
+  const ovb=f=>{if(f.lb==null)return '';const n=f.lg?f.lb-1:f.lb;return Math.floor(n/6)+'.'+(n%6+1)};
   S.feed.forEach(f=>{
-    const b=nm(f.team,f.bat),bo=nm(1-f.team,f.bowl);
-    if(f.type==='4')out.push({t:f.t,k:'FOUR',x:`${b} off ${bo}`,s:f.score});
-    if(f.type==='6')out.push({t:f.t,k:'SIX',x:`${b} off ${bo}`,s:f.score});
-    if(f.type==='W')out.push({t:f.t,k:'WICKET',x:`${nm(f.team,f.out)} ${f.dis} ${f.or} (${f.ob})`,s:f.score});
-    if(f.ms)out.push({t:f.t,k:f.ms>=100?'HUNDRED':'FIFTY',x:`${b} reaches ${f.ms}`,s:f.score});
-    if(f.ie)out.push({t:f.t,k:f.res?'RESULT':'INNINGS END',x:f.res||`${tn(f.team)} ${f.score}`,s:f.score});
+    const b=nm(f.team,f.bat),bo=nm(1-f.team,f.bowl),o=f.type==='end'?'':ovb(f);
+    if(f.type==='4')out.push({t:f.t,k:'FOUR',x:`${b} off ${bo}`,s:f.score,o});
+    if(f.type==='6')out.push({t:f.t,k:'SIX',x:`${b} off ${bo}`,s:f.score,o});
+    if(f.type==='W')out.push({t:f.t,k:'WICKET',x:`${nm(f.team,f.out)} ${f.dis} ${f.or} (${f.ob})`,s:f.score,o});
+    if(f.ms)out.push({t:f.t,k:f.ms>=100?'HUNDRED':'FIFTY',x:`${b} reaches ${f.ms}`,s:f.score,o});
+    if(f.ie)out.push({t:f.t,k:f.res?'RESULT':'INNINGS END',x:f.res||`${tn(f.team)} ${f.score}`,s:f.score,o});
   });
+  (match.ev||[]).forEach((e,i)=>{if(e.k!=='mark')return;let last=null;for(const f of S.feed){if(f.i<i)last=f;else break}
+    out.push({t:e.t,k:'MARKED',x:e.note||'Moment to check',s:last?last.score:'0-0',o:last&&last.lb!=null?ovs(last.lb):''})});
+  out.sort((a,b)=>a.t-b.t);
+  out.forEach(x=>{x.t-=hlLead*1000});
   return out;
 }
 const clock=ms=>{ms=Math.max(0,ms);const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function hlText(chapters){
   const L=hlItems(),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
-  if(!chapters)return L.map(h=>`${clock(h.t-base)}  ${h.k} – ${h.x} (${h.s})`).join('\n');
+  if(!chapters)return L.map(h=>`${clock(h.t-base)}  ${h.o?h.o+' ov  ':''}${h.k} – ${h.x} (${h.s})`).join('\n');
   const out=['0:00 Match start'];let last=0;
-  L.forEach(h=>{const d=h.t-base;if(d-last>=10000){out.push(`${clock(d)} ${h.k} – ${h.x}`);last=d}});
+  L.forEach(h=>{const d=h.t-base;if(d-last>=10000){out.push(`${clock(d)} ${h.k} – ${h.x}${h.o?' ('+h.o+')':''}`);last=d}});
   return out.join('\n');
 }
 function rHl(){
   const L=hlItems(),base=live.streamStart||(S&&S.feed[0]&&S.feed[0].t)||0;
   app.innerHTML=head(liveLine())+`<div class="band"><div class="card"><h2>Highlights log</h2>
   <p class="sm mute">${live.streamStart?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
+  <div class="row" style="margin-bottom:12px;align-items:center"><label for="hllead" style="margin:0">Start each clip</label><input id="hllead" type="number" min="0" max="120" step="5" inputmode="numeric" value="${hlLead}" style="width:90px"><span class="sm">seconds before it was scored</span></div>
+  <p class="sm mute" style="margin-top:0">Covers the gap between the shot, the umpire's signal and the scorer's tap. 20 seconds suits most club games; raise it if your scorer is slower.</p>
   <div class="row" style="margin-bottom:10px"><button class="pri" data-a="copy" data-v="ch">Copy as YouTube chapters</button><button data-a="copy" data-v="all">Copy full list</button></div>
-  <ul class="hl">${L.map(h=>`<li><span class="ts">${clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${esc(h.s)})</span></li>`).join('')||'<li class="mute">Boundaries, wickets and milestones will appear here as you score.</li>'}</ul>
+  <ul class="hl">${L.map(h=>`<li><span class="ts">${clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s)})</span></li>`).join('')||'<li class="mute">Boundaries, wickets and milestones will appear here as you score.</li>'}</ul>
   <p class="sm mute">YouTube chapters need the first entry at 0:00, at least three entries and 10 seconds between them; the copy follows those rules. Paste into the video description after the stream ends.</p>
   <textarea id="cp" style="display:none;margin-top:10px" readonly></textarea></div></div>`;
 }
@@ -670,6 +678,7 @@ function ovUpdate(){
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.fill)fillTeam(t.dataset.fill,t.value);
+  if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
     if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
     if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
@@ -722,6 +731,7 @@ document.addEventListener('click',async e=>{
     case 'golive':setLive({streamStart:live.streamStart?null:now});break;
     case 'showcard':setLive({show:live.show==='card'?'':'card'});break;
     case 'golivematch':subMatch(v);setLive({matchId:v,streamStart:null,show:''});location.hash='score';break;
+    case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
     case 'copy':{const txt=hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
     case 'sttest':{const f={type:'6',team:0,bat:0,bowl:0,br:42,bb:23,score:'0-0'};if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak([{who:'A',text:'SIX! Into the crowd!'},{who:'B',text:'That one is still travelling, my friend.'}],{voice:true});break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
