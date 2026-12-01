@@ -238,7 +238,7 @@ async function save(){
 }
 function push(ev){if(!match)return;match.ev.push(ev);S=compute(match);sheet=null;save();render();
   if(stCfg.crowd&&(ev.k==='ball'||ev.k==='end')){crowdInit(stCfg.cvol);const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)crowdEvent(f,stCfg)}
-  if(stCfg.dev&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}))}}
+  if(stCfg.dev&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1){ensureCtx();commentate(f,Object.assign({},stCfg,{voice:true}))}}}
 async function setLive(patch){
   live=Object.assign({},live,patch);
   try{await db.doc('live/current').set(live)}catch(e){toast('Could not update live settings')}
@@ -269,7 +269,7 @@ function subList(){
     if(view==='new')for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML='<option value="">New team…</option>'+teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');sel.value=cur}}
   });
 }
-function onData(){if(view==='new'||view==='dls')return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
+function onData(){if(view==='new'||view==='dls'||view==='sounds')return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
 /* ---------- views ---------- */
 function nav(){
@@ -283,7 +283,7 @@ function render(){
   if(!ready||!authReady){return}
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
-  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches}[view]||rHome)();
+  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
 const isPast=()=>view.startsWith('past-');
@@ -573,12 +573,12 @@ function rHl(){
 /* ---------- overlay ---------- */
 let ovBuilt=false,seen=-1,boardUntil=0,ovOn=false,popT=null,boardT=null;
 const QP=new URLSearchParams(location.search);
-const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1',chat:QP.get('chat')==='1',vA:QP.get('vA')||'',vB:QP.get('vB')||'',crowd:QP.get('crowd')==='1',cvol:+(QP.get('cvol')||'0.6')};
-const stCfg={bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false,chat:false,vA:'',vB:'',crowd:false,crowdOv:false,cvol:.6};
+const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1',chat:QP.get('chat')==='1',vA:QP.get('vA')||'',vB:QP.get('vB')||'',crowd:QP.get('crowd')==='1',cvol:+(QP.get('cvol')||'0.6'),rec:QP.get('rec')==='1'};
+const stCfg={bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false,chat:false,vA:'',vB:'',crowd:false,crowdOv:false,cvol:.6,rec:false};
 try{Object.assign(stCfg,JSON.parse(localStorage.getItem('stcfg')||'{}'))}catch(e){}
 const saveSt=()=>{try{localStorage.setItem('stcfg',JSON.stringify(stCfg))}catch(e){}};
 function ovLink(){
-  const q=new URLSearchParams({bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol)});
+  const q=new URLSearchParams({bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
 function ovBuild(){
@@ -598,6 +598,7 @@ function rStream(){
   <label for="st_mode">Commentators</label><select id="st_mode" data-st="1"><option value="R">Both, at random (two-person box)</option><option value="A">Australian commentator only</option><option value="B">Indian commentator only</option></select>
   ${ck('st_fu',stCfg.fu,'Second commentator adds a quick reaction after big moments')}
   ${ck('st_overs',stCfg.overs,'Also call the score at the end of each over')}
+  ${ck('st_rec',stCfg.rec,'<b>Use recorded clips</b> (real voices from the <a href="#sounds">Sound studio</a>); computer voice fills any gaps')}
   ${ck('st_chat',stCfg.chat,'Chatty: also talk on some dots and singles (“Well bowled. No run.”)')}
   <h3 style="margin-top:16px">Voices on this device</h3>
   ${(()=>{const vs=VOICES,a=autoVoice('A'),b=autoVoice('B');const opts=(cur,auto)=>`<option value="">Automatic${auto?' ('+esc(auto.name)+')':''}</option>`+vs.map(v=>`<option value="${esc(v.name)}" ${cur===v.name?'selected':''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
@@ -614,7 +615,8 @@ function rStream(){
   ${ck('st_crowdov',stCfg.crowdOv,'<b>The overlay</b> plays crowd noise (best with OBS on a laptop)')}
   <label for="st_cvol">Crowd volume</label><input id="st_cvol" data-st="1" type="range" min="0.1" max="1" step="0.05" value="${stCfg.cvol}" style="padding:0">
   <div class="row" style="margin-top:8px"><button data-a="crowdtest" data-v="6">▶ Crowd: six</button><button data-a="crowdtest" data-v="W">▶ Crowd: wicket</button><button data-a="crowdoff">■ Stop crowd</button></div>
-  <p class="sm mute">The crowd is generated by the app. For a more realistic crowd, download free crowd recordings (e.g. from Pixabay or Freesound, choosing ones marked free for any use), name them <code>crowd-ambience.mp3</code>, <code>crowd-roar.mp3</code>, <code>crowd-cheer.mp3</code> and <code>crowd-groan.mp3</code>, and upload them to GitHub next to index.html. The app uses them automatically.</p>
+  <p class="sm"><a href="#sounds"><b>Open the Sound studio</b></a> to add real crowd recordings and real commentary.</p>
+  <p class="sm mute">The crowd is generated by the app until you add recordings. Alternatively, download free crowd recordings (e.g. from Pixabay or Freesound, choosing ones marked free for any use), name them <code>crowd-ambience.mp3</code>, <code>crowd-roar.mp3</code>, <code>crowd-cheer.mp3</code> and <code>crowd-groan.mp3</code>, and upload them to GitHub next to index.html. The app uses them automatically.</p>
   <details style="margin-top:14px"><summary style="font-weight:600;cursor:pointer">Better, more natural voices (free)</summary>
   <p class="sm"><b>iPhone/iPad:</b> Settings → Accessibility → Spoken Content → Voices → English. Download <b>Lee (Australia)</b> and <b>Rishi (India)</b>, choosing <b>Enhanced</b> or <b>Premium</b> if offered. Then come back here, reload, and pick them above.</p>
   <p class="sm"><b>Android:</b> Settings → search “Text-to-speech” → Google engine → Install voice data → English (Australia) and English (India); choose a male voice for each.</p>
@@ -781,25 +783,81 @@ function speak(lines,cfg){
   }catch(e){}
 }
 /* ---------- crowd: generated ambience + reactions; real clips used if uploaded ---------- */
-const CROWD={ctx:null,master:null,amb:null,clips:{},tried:false};
-function crowdInit(vol){
-  if(CROWD.ctx){CROWD.master.gain.value=vol;if(CROWD.ctx.state==='suspended')CROWD.ctx.resume();return true}
-  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
-    const ctx=new C();CROWD.ctx=ctx;CROWD.master=ctx.createGain();CROWD.master.gain.value=vol;CROWD.master.connect(ctx.destination);
-    // 3 s of pink-ish noise, reused by every sound
+/* ---------- audio: one context for crowd + recorded commentary ---------- */
+const CROWD={ctx:null,master:null,com:null,amb:null,ambKey:'',noise:null};
+function ensureCtx(vol){
+  if(!CROWD.ctx){
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+    const ctx=new C();CROWD.ctx=ctx;
+    CROWD.master=ctx.createGain();CROWD.master.gain.value=vol??.6;CROWD.master.connect(ctx.destination);
+    CROWD.com=ctx.createGain();CROWD.com.gain.value=1;CROWD.com.connect(ctx.destination);
     const n=ctx.sampleRate*3,buf=ctx.createBuffer(1,n,ctx.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0;
     for(let i=0;i<n;i++){const w=Math.random()*2-1;b0=.997*b0+w*.029;b1=.985*b1+w*.032;b2=.95*b2+w*.048;d[i]=(b0+b1+b2+w*.02)*.9}
     CROWD.noise=buf;
-    // optional real recordings next to index.html
-    if(!CROWD.tried){CROWD.tried=true;for(const k of ['ambience','roar','cheer','groan'])fetch('crowd-'+k+'.mp3').then(r=>r.ok?r.arrayBuffer():null).then(a=>a&&ctx.decodeAudioData(a)).then(b=>{if(b){CROWD.clips[k]=b;if(k==='ambience'&&CROWD.amb)crowdAmbience(true)}}).catch(()=>{})}
-    crowdAmbience(false);return true}catch(e){return false}
+  }
+  if(vol!=null)CROWD.master.gain.value=vol;
+  if(CROWD.ctx.state==='suspended')CROWD.ctx.resume();
+  return CROWD.ctx;
 }
+/* ---------- sound studio clips (stored in Firebase under sounds/<category>/<id>) ---------- */
+const COM_CATS=[['six','Six','“That’s gone miles! SIX!”'],['four','Four','“Cracking shot, four!”'],['bowled','Bowled','“Bowled him! Timber!”'],['caught','Caught','“Up in the air… and taken!”'],['lbw','LBW','“Big appeal… and he’s given it!”'],['runout','Run out','“Direct hit! He’s gone!”'],['stumped','Stumped','“Stumped! Lightning quick!”'],['wicket','Any wicket','“That’s a wicket!”'],['fifty','Fifty','“Fifty up! Raise the bat!”'],['hundred','Hundred','“A hundred! What a knock!”'],['hattrick','Hat-trick','“Hat-trick! Three in three!”'],['dot','Dot ball','“Well bowled, no run.”'],['reaction','Reaction','“What a hit, mate.” (second voice)'],['innings','End of innings','“That’s the end of the innings.”'],['win','Match won','“And that’s the game!”']];
+const CROWD_CATS=[['ambience','Crowd background','30–60 s of crowd murmur; it loops'],['roar','Crowd roar','big roar for 4s, 6s, wickets'],['cheer','Cheering / applause','after boundaries and milestones'],['groan','Groan','“Ooooh” after a near miss or dot']];
+let SOUNDS={};const SBUF=new Map();
+function soundsSub(){db.doc('sounds').onSnapshot(s=>{SOUNDS=s.exists&&s.data()?JSON.parse(JSON.stringify(s.data())):{};if(view==='sounds'&&!REC.mr)render();crowdAmbience()},()=>{})}
+const clipsOf=(cat,who)=>Object.entries(SOUNDS[cat]||{}).map(([id,c])=>Object.assign({id},c)).filter(c=>c&&c.data&&(!who||!c.who||c.who===who||c.who==='X'));
+async function clipBuf(c){
+  if(SBUF.has(c.id))return SBUF.get(c.id);
+  const ctx=ensureCtx();if(!ctx)return null;
+  const p=fetch(c.data).then(r=>r.arrayBuffer()).then(a=>new Promise((res,rej)=>ctx.decodeAudioData(a,res,rej))).catch(()=>null);
+  SBUF.set(c.id,p);return p;
+}
+async function playClip(c,dest,gain,loop){
+  const b=await clipBuf(c);if(!b)return null;
+  const ctx=CROWD.ctx,s=ctx.createBufferSource();s.buffer=b;s.loop=!!loop;const g=ctx.createGain();g.gain.value=gain??1;s.connect(g).connect(dest||CROWD.com);s.start();
+  return new Promise(res=>{s.onended=()=>res(s);if(loop)res(s)});
+}
+/* recorded commentary: returns true if it played clips for this event */
+let comGen=0;
+async function playRecorded(f,cfg){
+  const mode=cfg.mode||'R',k=mode==='R'?(Math.random()<.5?'A':'B'):mode,other=k==='A'?'B':'A';
+  const how={bowled:'bowled',caught:'caught',lbw:'lbw','run out':'runout',stumped:'stumped'}[f.how];
+  let cat=null;
+  if(f.type==='W')cat=(how&&clipsOf(how,k).length)?how:'wicket';
+  else if(f.type==='6')cat='six';else if(f.type==='4')cat='four';
+  else if(f.ms)cat=f.ms>=100?'hundred':'fifty';
+  else if(f.res)cat='win';else if(f.ie)cat='innings';
+  else if(f.type==='0'&&cfg.chat&&Math.random()<.4)cat='dot';
+  if(!cat)return false;
+  let main=clipsOf(cat,k);if(!main.length)main=clipsOf(cat);
+  if(!main.length)return false;
+  const gen=++comGen;
+  ensureCtx();try{speechSynthesis.cancel()}catch(e){}
+  await playClip(pick(main));
+  if(gen!==comGen)return true;
+  if(f.type==='W'&&f.how!=='run out'&&S){let hat=0;const mine=S.feed.filter(x=>x.bowl===f.bowl&&x.team===f.team&&x.i<=f.i&&x.type!=='end');for(let j=mine.length-1;j>=0&&mine[j].type==='W'&&mine[j].how!=='run out';j--)hat++;
+    if(hat>=3){const hc=clipsOf('hattrick');if(hc.length)await playClip(pick(hc))}}
+  if(gen!==comGen)return true;
+  if(f.ms&&f.type!=='W'&&cat!=='fifty'&&cat!=='hundred'){const m=clipsOf(f.ms>=100?'hundred':'fifty');if(m.length){await playClip(pick(m));}}
+  if(gen!==comGen)return true;
+  if(mode==='R'&&cfg.fu&&(cat==='six'||cat==='wicket'||how===cat||(cat==='four'&&Math.random()<.45))){const r=clipsOf('reaction',other);if(r.length){await new Promise(z=>setTimeout(z,300));if(gen===comGen)await playClip(pick(r))}}
+  if(gen===comGen&&f.res&&cat!=='win'){const w=clipsOf('win');if(w.length)await playClip(pick(w))}
+  return true;
+}
+async function commentate(f,cfg){
+  if(!cfg.voice)return;
+  if(cfg.rec&&await playRecorded(f,cfg))return;
+  speak(compose(f,cfg),cfg);
+}
+/* ---------- crowd: real clips if uploaded, otherwise generated ---------- */
+function crowdInit(vol){if(!ensureCtx(vol))return false;CROWD.off=false;crowdAmbience();return true}
 function noiseSrc(loop){const s=CROWD.ctx.createBufferSource();s.buffer=CROWD.noise;s.loop=!!loop;s.playbackRate.value=.9+Math.random()*.2;return s}
-function crowdAmbience(restart){
-  const ctx=CROWD.ctx;if(!ctx)return;
-  if(CROWD.amb){try{CROWD.amb.forEach(n=>n.stop())}catch(e){}CROWD.amb=null}
-  if(CROWD.clips.ambience){const s=ctx.createBufferSource();s.buffer=CROWD.clips.ambience;s.loop=true;const g=ctx.createGain();g.gain.value=.5;s.connect(g).connect(CROWD.master);s.start();CROWD.amb=[s];return}
-  // murmur: several bands of noise, each drifting in loudness like groups of people talking
+function crowdAmbience(){
+  const ctx=CROWD.ctx;if(!ctx||CROWD.off)return;
+  const real=clipsOf('ambience'),key=real.length?real.map(c=>c.id).join(','):'synth';
+  if(CROWD.amb&&CROWD.ambKey===key)return;
+  if(CROWD.amb){try{CROWD.amb.forEach(n=>n&&n.stop&&n.stop())}catch(e){}CROWD.amb=null}
+  CROWD.ambKey=key;
+  if(real.length){CROWD.amb=[];playClip(pick(real),CROWD.master,.55,true).then(s=>{if(s)CROWD.amb.push(s)});return}
   const nodes=[];
   [[420,1.2],[800,1.4],[1500,1.8]].forEach(([f,q],i)=>{
     const s=noiseSrc(true),bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;
@@ -808,37 +866,79 @@ function crowdAmbience(restart){
   CROWD.amb=nodes;
 }
 function crowdSwell(peak,attack,hold,decay,lo,hi){
+  const real=clipsOf('roar');if(real.length){playClip(pick(real),CROWD.master,Math.min(1,peak));return}
   const ctx=CROWD.ctx,t=ctx.currentTime;
-  if(CROWD.clips.roar&&peak>.5){const s=ctx.createBufferSource();s.buffer=CROWD.clips.roar;const g=ctx.createGain();g.gain.value=Math.min(1,peak);s.connect(g).connect(CROWD.master);s.start();return}
   for(const [f,q] of [[lo,0.9],[(lo+hi)/2,1.1],[hi,1.3]]){
     const s=noiseSrc(true),bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.setValueAtTime(f*.8,t);bp.frequency.linearRampToValueAtTime(f*1.15,t+attack);bp.Q.value=q;
     const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak*.35,t+attack);g.gain.setValueAtTime(peak*.35,t+attack+hold);g.gain.exponentialRampToValueAtTime(.001,t+attack+hold+decay);
     s.connect(bp).connect(g).connect(CROWD.master);s.start(t,Math.random()*2);s.stop(t+attack+hold+decay+.1)}
 }
 function crowdApplause(dur,dens,level){
-  const ctx=CROWD.ctx,t0=ctx.currentTime;
-  if(CROWD.clips.cheer){const s=ctx.createBufferSource();s.buffer=CROWD.clips.cheer;const g=ctx.createGain();g.gain.value=level;s.connect(g).connect(CROWD.master);s.start();return}
-  // claps: many tiny bursts of bright noise, thinning out at the end
-  const N=Math.floor(dur*dens);
+  const real=clipsOf('cheer');if(real.length){playClip(pick(real),CROWD.master,level*1.6);return}
+  const ctx=CROWD.ctx,t0=ctx.currentTime,N=Math.floor(dur*dens);
   for(let i=0;i<N;i++){const p=i/N,t=t0+.15+dur*(Math.pow(p,1.4));
     const s=noiseSrc(false),hp=ctx.createBiquadFilter();hp.type='bandpass';hp.frequency.value=1200+Math.random()*1800;hp.Q.value=1.5;
     const g=ctx.createGain();const a=level*(1-p*.8)*(.4+Math.random()*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.004);g.gain.exponentialRampToValueAtTime(.001,t+.05);
     s.connect(hp).connect(g).connect(CROWD.master);s.start(t,Math.random()*2.5);s.stop(t+.07)}
 }
-function crowdGroan(){const ctx=CROWD.ctx;if(CROWD.clips.groan){const s=ctx.createBufferSource();s.buffer=CROWD.clips.groan;s.connect(CROWD.master);s.start();return}crowdSwell(.35,.25,.4,1.6,250,700)}
+function crowdGroan(){const real=clipsOf('groan');if(real.length){playClip(pick(real),CROWD.master,.9);return}crowdSwell(.35,.25,.4,1.6,250,700)}
 function crowdEvent(f,cfg){
   if(!cfg.crowd||!CROWD.ctx)return;
   if(CROWD.ctx.state==='suspended')CROWD.ctx.resume();
-  const t=f.type;
-  if(t==='6'){crowdSwell(1,.35,1.4,3.2,500,1900);crowdApplause(4,60,.5)}
-  else if(t==='4'){crowdSwell(.75,.3,.9,2.4,500,1700);crowdApplause(3,45,.4)}
-  else if(t==='W'){crowdSwell(.95,.15,1.2,3,450,1800);crowdApplause(3.5,55,.45)}
+  const t=f.type,realRoar=clipsOf('roar').length,realCheer=clipsOf('cheer').length;
+  if(t==='6'){crowdSwell(1,.35,1.4,3.2,500,1900);if(!realRoar||realCheer)crowdApplause(4,60,.5)}
+  else if(t==='4'){crowdSwell(.75,.3,.9,2.4,500,1700);if(!realRoar||realCheer)crowdApplause(3,45,.4)}
+  else if(t==='W'){crowdSwell(.95,.15,1.2,3,450,1800);if(!realRoar||realCheer)crowdApplause(3.5,55,.45)}
   else if(t==='0'&&Math.random()<.25)crowdGroan();
   if(f.ms)crowdApplause(6,40,.5);
   if(f.res){crowdSwell(1,.5,2.5,4,450,1800);crowdApplause(8,45,.55)}
   else if(f.ie)crowdApplause(5,35,.4);
 }
-function crowdStop(){try{if(CROWD.amb)CROWD.amb.forEach(n=>n.stop());CROWD.amb=null;if(CROWD.ctx){CROWD.ctx.close();CROWD.ctx=null}}catch(e){}}
+function crowdStop(){CROWD.off=true;try{if(CROWD.amb)CROWD.amb.forEach(n=>n&&n.stop&&n.stop());CROWD.amb=null;CROWD.ambKey=''}catch(e){}}
+/* ---------- sound studio page ---------- */
+const REC={mr:null,cat:'',who:'A',t0:0,chunks:[],timer:null,stream:null};
+let studioWho='A';
+function rSounds(){
+  const row=(c,crowd)=>{const [k,t,hint]=c,list=clipsOf(k);const rec=REC.mr&&REC.cat===k;
+    return `<div class="item" style="align-items:flex-start"><div style="flex:1 1 220px"><b>${t}</b> <span class="sm mute">${list.length} clip${list.length===1?'':'s'}</span><br><span class="sm mute">${hint}</span>
+    <div class="chips" style="margin-top:6px">${list.map(x=>`<span class="chip" style="height:auto;padding:4px 8px;gap:6px;display:inline-flex"><button data-a="sndplay" data-c="${k}" data-v="${esc(x.id)}" style="min-height:30px;padding:0 8px">▶</button>${crowd?'':`<span class="sm">${x.who==='B'?'IND':x.who==='A'?'AUS':'Any'}</span>`}<span class="sm">${(x.dur||0).toFixed(1)}s</span><button data-a="snddel" data-c="${k}" data-v="${esc(x.id)}" style="min-height:30px;padding:0 8px">✕</button></span>`).join('')}</div></div>
+    <div class="row">${rec?`<button class="dang" data-a="recstop">■ Stop <span id="rect">0</span>s</button>`:`<button data-a="recstart" data-c="${k}" data-x="${crowd?'1':''}" ${REC.mr?'disabled':''}>● Record</button>`}
+    <label class="btn" style="margin:0;font-weight:600">Upload<input type="file" accept="audio/*" data-up="${k}" data-x="${crowd?'1':''}" style="display:none"></label></div></div>`};
+  app.innerHTML=head(`<h1 style="color:#fff">Sound studio</h1><p style="color:#cfe3d8;margin:0">Real voices and real crowd. Clips are saved to your database and used by the scorer and the overlay.</p>`)+`<div class="band">
+  <div class="card list"><h2>Commentary clips</h2>
+  <p class="sm">Record short calls, 1–6 seconds each, without player names so they fit any match. Get two or three versions of each so it doesn't repeat. Then switch on <b>Use recorded clips</b> on the Stream page.</p>
+  <div class="row" style="margin-bottom:6px"><span class="sm" style="font-weight:600">Recording as:</span>${[['A','Australian commentator'],['B','Indian commentator'],['X','Either']].map(([v,t])=>`<button data-a="studiowho" data-v="${v}" class="${studioWho===v?'on':''}" style="min-height:38px">${t}</button>`).join('')}</div>
+  ${COM_CATS.map(c=>row(c,false)).join('')}</div>
+  <div class="card list" style="margin-top:14px"><h2>Crowd sounds</h2>
+  <p class="sm">Upload real crowd recordings, ideally Indian stadium crowds with horns and drums for an IPL feel. Free libraries such as <a href="https://pixabay.com/sound-effects/search/stadium%20crowd/" target="_blank" rel="noopener">Pixabay</a> and <a href="https://freesound.org/search/?q=cricket+crowd" target="_blank" rel="noopener">Freesound</a> have them. Use clips marked free to use (Pixabay licence or CC0). Broadcast audio from IPL matches is owned by the broadcaster, so don't use recordings taken from TV or YouTube. Empty categories use the app's generated crowd.</p>
+  ${CROWD_CATS.map(c=>row(c,true)).join('')}</div>
+  <p class="sm mute">Limits: commentary clips up to 10 s, crowd clips up to 2 MB (about 60 s of MP3). Only signed-in scorers can add or delete clips.</p></div>`;
+}
+function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)})}
+async function saveClip(cat,blob,who,crowd){
+  const max=crowd?2*1024*1024:600*1024;
+  if(blob.size>max){toast(`Too big (${(blob.size/1048576).toFixed(1)} MB). ${crowd?'Trim it to about 60 seconds.':'Keep calls under 10 seconds.'}`);return}
+  let dur=0;
+  try{const ctx=ensureCtx();const b=await new Promise((res,rej)=>blob.arrayBuffer().then(a=>ctx.decodeAudioData(a,res,rej)));dur=b.duration}catch(e){toast('That file could not be played on this device. Try MP3 or M4A.');return}
+  if(!crowd&&dur>10.5){toast('Keep commentary calls under 10 seconds.');return}
+  const data=await blobToDataURL(blob),id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{await db.doc('sounds/'+cat+'/'+id).set({data,who:crowd?'X':who,dur:+dur.toFixed(2),t:Date.now()});toast('Saved')}catch(e){toast(/PERMISSION/i.test(String(e&&(e.code||e.message)))?'Only signed-in scorers can save clips.':'Could not save the clip.')}
+}
+async function recStart(cat,crowd){
+  if(!navigator.mediaDevices||!window.MediaRecorder){toast('Recording isn\'t supported in this browser. Use Upload instead.');return}
+  try{
+    ensureCtx();
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+    const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+    const mr=new MediaRecorder(stream,type?{mimeType:type}:{});
+    Object.assign(REC,{mr,cat,crowd,who:studioWho,t0:Date.now(),chunks:[],stream});
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data)};
+    mr.onstop=async()=>{clearInterval(REC.timer);REC.stream.getTracks().forEach(t=>t.stop());const blob=new Blob(REC.chunks,{type:mr.mimeType||type||'audio/mp4'});const c=REC.cat,w=REC.who,cr=REC.crowd;REC.mr=null;render();if(blob.size>2000)await saveClip(c,blob,w,cr)};
+    mr.start();render();
+    const lim=crowd?60:10;
+    REC.timer=setInterval(()=>{const s=Math.floor((Date.now()-REC.t0)/1000);const el=$('#rect');if(el)el.textContent=s;if(s>=lim&&REC.mr)REC.mr.stop()},250);
+  }catch(e){toast('Microphone not available. Allow microphone access for this site and try again.')}
+}
 function pop(f){
   const el=$('#pop');if(!el)return;
   let w='',cls='',d='';
@@ -854,7 +954,7 @@ function pop(f){
 }
 function ovEvent(f){
   pop(f);
-  speak(compose(f,ovCfg),ovCfg);
+  commentate(f,ovCfg);
   crowdEvent(f,ovCfg);
   if(f.ie){ovBoard(true);clearTimeout(boardT);boardT=setTimeout(()=>ovBoard(false),(f.res?60000:20000)+100)}
 }
@@ -872,12 +972,13 @@ function ovUpdate(){
 /* ---------- events ---------- */
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset.up&&t.files&&t.files[0]){saveClip(t.dataset.up,t.files[0],studioWho,t.dataset.x==='1');t.value=''}
   if(t.dataset.fill)fillTeam(t.dataset.fill,t.value);
   if(t.id==='hl_tm'){hlF.tm=t.value;render()}if(t.id==='hl_bt'){hlF.bt=t.value;render()}if(t.id==='hl_bw'){hlF.bw=t.value;render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
     if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
-    if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
+    if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_rec')stCfg.rec=t.checked;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
     saveSt();const L=$('#st_link');if(L)L.value=ovLink();
   }
 });
@@ -932,11 +1033,16 @@ document.addEventListener('click',async e=>{
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
     case 'copy':{const txt=isPast()?withPast(()=>hlText(v==='ch')):hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
+    case 'studiowho':studioWho=v;render();break;
+    case 'recstart':recStart(el.dataset.c,el.dataset.x==='1');break;
+    case 'recstop':if(REC.mr)REC.mr.stop();break;
+    case 'sndplay':{ensureCtx();const c=clipsOf(el.dataset.c).find(x=>x.id===v);if(c)playClip(c,el.dataset.c in {ambience:1,roar:1,cheer:1,groan:1}?CROWD.master:CROWD.com,1);break}
+    case 'snddel':{try{await db.doc('sounds/'+el.dataset.c+'/'+v).set(null);SBUF.delete(v);toast('Deleted')}catch(x){toast('Could not delete')}break}
     case 'crowdtest':{crowdInit(stCfg.cvol);crowdEvent({type:v},{crowd:true});break}
     case 'crowdoff':crowdStop();break;
-    case 'sttest':{const tf=match?0:null;const demo={team:0,bat:0,bowl:0,br:42,bb:23,score:'87-3',i:1e9,inn:0,lb:40,lg:true};
+    case 'sttest':{ensureCtx();const demo={team:0,bat:0,bowl:0,br:42,bb:23,score:'87-3',i:1e9,inn:0,lb:40,lg:true};
       const f=v==='W'?Object.assign(demo,{type:'W',how:'caught',out:0,or:42,ob:23,fn:'the keeper'}):Object.assign(demo,{type:v});
-      if(match)speak(compose(f,stCfg),Object.assign({},stCfg,{voice:true}));else speak(beats('A',"tense:Up in the air...|hype:and that is GONE! Six!",{},'big').concat(beats('B',"warm:Absolutely magnificent.",{},'warm')),Object.assign({},stCfg,{voice:true}));break}
+      if(match)commentate(f,Object.assign({},stCfg,{voice:true}));else speak(beats('A',"tense:Up in the air...|hype:and that is GONE! Six!",{},'big').concat(beats('B',"warm:Absolutely magnificent.",{},'warm')),Object.assign({},stCfg,{voice:true}));break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
     case 'signout':firebase.auth().signOut();break;
     case 'signup':{const m=$('#lmsg'),em=$('#le').value.trim(),pw=$('#lp').value;if(!em||pw.length<6){m.textContent='Enter an email and a password of 6+ characters.';break}
@@ -976,6 +1082,7 @@ function mkDb(rt){
     else if(view!=='overlay'&&!sheet)onData();
     else if(view==='overlay')ovUpdate();
   },()=>{ready=true;render()});
+  soundsSub();
   if(view!=='overlay'){
     subList();
     db.doc('settings/dls').onSnapshot(s=>{const d=s.exists?s.data():null;dlsTab=d&&Array.isArray(d.rows)&&d.rows.length===51?d.rows.map(r=>String(r).split(',').map(Number)):null});
