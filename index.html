@@ -154,6 +154,7 @@ function compute(m){
   m.ev.forEach((e,i)=>{
     if(S.ended)return;
     if(e.k==='end'){if(!I.closed){I.closed=true;I.why='Match ended'}S.ended=e.res||'auto';S.endT=e.t;return}
+    if(e.k==='setinn'){if(!I.closed){I.runs=e.runs;I.w=e.wkts;I.lb=e.lb;I.why='From Play-Cricket';I.closed=true}return}
     if(e.k==='dls'){if(S.inn.length===2){I.maxOv=e.ov;S.dlsT=e.tgt;S.dls={r1:e.r1,r2:e.r2,ov:e.ov,tgt:e.tgt,how:e.how};if(I.lb>=I.maxOv*6){I.closed=true;I.why='Overs complete'}if(I.runs>=e.tgt){I.closed=true;I.why='Target reached'}}return}
     if(e.k==='inn'){if(!I.closed){I.closed=true;I.why='Innings closed'}if(S.inn.length<2)mk(1-m.batFirst);return}
     if(I.closed)return;
@@ -325,7 +326,7 @@ function rHome(){
       ${inPlay?`<div class="big" style="font-size:40px;color:var(--g2)">${esc(m.teams[S.cur.bat].short||tn(S.cur.bat))} ${S.cur.runs}-${S.cur.w} <small style="color:var(--mute)">${ovs(S.cur.lb)} ov</small></div>`:''}
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     <p style="margin-top:26px"><a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.6 (Sound studio) · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.8 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -472,6 +473,107 @@ function rDls(){
   <div class="row" style="margin-top:10px"><button class="pri" data-a="tabsave">Check and save</button><a class="btn" href="#score">Back to scoring</a></div>
   <p id="tabmsg" class="sm">${dlsTab?`Saved table loaded (50 overs, 0 wickets = ${dlsTab[50][0]}%; 20 overs, 0 wickets = ${dlsTab[20][0]}%).`:'No table saved yet.'}</p></div></div>`;
 }
+/* ---------- Follow Play-Cricket (fielding innings) ----------
+   The scoring device polls a relay (Cloudflare Worker) that reads the Play-Cricket match page and returns:
+   {ok, inns:[{team,runs,wkts,balls,overs}], cur, batters:[{name,r,b,f,s,out,how,strike}], bowler:{name,o,m,r,w}, result}
+   It writes the latest to live/pc; the overlay reads live/pc. */
+let PC={data:null,at:0,err:'',ev:[],timer:null,busy:false,wake:null,cfg:{worker:'',url:''}};
+const pcOn=()=>live.pcMode==='follow';
+let DEV='';try{DEV=localStorage.getItem('devid')||'';if(!DEV){DEV=Math.random().toString(36).slice(2,10);localStorage.setItem('devid',DEV)}}catch(e){DEV=Math.random().toString(36).slice(2,10)}
+function pcMaybe(){if(view!=='overlay'&&user&&pcOn()&&live.pcPoller===DEV)pcStart();else pcStop()}
+function pcSub(){db.doc('live/pc').onSnapshot(s=>{const d=s.exists?s.data():null;PC.data=d&&d.d||null;PC.at=d&&d.at||0;PC.err=d&&d.err||'';PC.ev=d&&Array.isArray(d.ev)?d.ev:[];
+  if(view==='overlay')pcOverlayEvents();else if(view==='score'&&!sheet&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))render()},()=>{});
+  db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{})}
+const ballsOf=o=>{const [a,b]=String(o||'0').split('.');return (+a||0)*6+(+b||0)};
+function pcInfer(prev,next){
+  // compare two snapshots of the same innings and list the new 4s, 6s and wickets
+  const out=[];if(!prev||!next)return out;
+  const pi=prev.inns&&prev.inns[prev.cur],ni=next.inns&&next.inns[next.cur];if(!pi||!ni||pi.team!==ni.team)return out;
+  const sc=`${ni.runs}-${ni.wkts}`,ov=ni.overs||'';
+  const pb=new Map((prev.batters||[]).map(b=>[b.name,b]));let seen4=0,seen6=0;
+  for(const b of next.batters||[]){const o=pb.get(b.name)||{f:0,s:0,out:false};
+    for(let i=0;i<Math.max(0,(b.f||0)-(o.f||0));i++){out.push({ty:'4',who:b.name,txt:`${b.name}`});seen4++}
+    for(let i=0;i<Math.max(0,(b.s||0)-(o.s||0));i++){out.push({ty:'6',who:b.name,txt:`${b.name}`});seen6++}
+    if(b.out&&!o.out)out.push({ty:'W',who:b.name,txt:`${b.name} ${b.how||'out'} ${b.r??''}${b.b!=null?' ('+b.b+')':''}`.trim()})}
+  // no batter detail: fall back to the totals
+  const dW=(ni.wkts||0)-(pi.wkts||0),dR=(ni.runs||0)-(pi.runs||0),dB=ballsOf(ni.overs)-ballsOf(pi.overs);
+  if(!(next.batters||[]).length){for(let i=0;i<dW;i++)out.push({ty:'W',who:'',txt:'Wicket'});if(dW===0&&dB<=1&&(dR===4||dR===6))out.push({ty:String(dR),who:'',txt:''})}
+  return out.map(e=>Object.assign(e,{sc,ov,team:ni.team}));
+}
+/* Read the totals Play-Cricket puts in the match page itself (team, runs, wickets, overs, result).
+   The detailed batting and bowling come from NV Play's widget, whose terms forbid scraping, so they are not read. */
+function pcParse(html){
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const box=doc.querySelector('.main-header-lg')||doc;
+  const names=[...box.querySelectorAll('.team-name')].map(e=>e.textContent.trim()).filter(Boolean);
+  const lines=[...box.querySelectorAll('.team-info-2')];
+  if(!names.length||!lines.length)return{ok:false,error:'No match score found on that page'};
+  const inns=[];
+  lines.slice(0,2).forEach((el,i)=>{
+    const sub=(el.querySelector('.team-info-1')||{}).textContent||'';
+    const txt=el.textContent.replace(sub,'').replace(/\s+/g,' ').trim();
+    const m=txt.match(/(\d+)\s*(?:\/\s*(All out|\d+))?\s*\(([\d.]+)\)/i);
+    if(m)inns.push({team:names[i]||sub.trim(),runs:+m[1],wkts:/all out/i.test(m[2]||'')?10:+(m[2]||0),overs:m[3],order:i});
+  });
+  if(!inns.length)return{ok:true,inns:[],cur:0,batters:[],bowler:null,result:'',note:'Not started yet'};
+  const res=((box.querySelector('.match-status .info')||{}).textContent||'').replace(/\s+/g,' ').trim();
+  const done=/won|tied|drawn|abandon|no result|cancel/i.test(res);
+  return{ok:true,inns,cur:inns.length-1,batters:[],bowler:null,result:done?res.replace(/^(.)(.*)$/,(a,b,c)=>b+c.toLowerCase()):''};
+}
+async function pcPoll(){
+  if(PC.busy||!pcOn()||live.pcPoller!==DEV||!live.pcUrl||!PC.cfg.worker)return;PC.busy=true;
+  try{
+    const r=await fetch(PC.cfg.worker.replace(/\/$/,'')+'/?u='+encodeURIComponent(live.pcUrl),{cache:'no-store'});
+    const body=await r.text();let d;
+    if(/^\s*\{/.test(body)){try{d=JSON.parse(body)}catch(x){d={ok:false,error:'Relay answered oddly'}}}else d=pcParse(body);
+    if(!d||!d.ok)throw new Error(d&&d.error||'No scorecard found on that page');
+    const now=Date.now(),evs=pcInfer(PC.data,d).map((e,i)=>Object.assign(e,{id:now.toString(36)+i,t:now}));
+    const ev=PC.ev.concat(evs).slice(-30);
+    await db.doc('live/pc').set({d,at:now,err:'',ev});
+    if(evs.length&&match){for(const e of evs)match.ev.push({k:'pc',t:e.t,ty:e.ty,who:e.who,txt:e.txt,sc:e.sc,ov:e.ov});S=compute(match);save()}
+  }catch(e){try{await db.doc('live/pc').set({d:PC.data,at:PC.at,err:String(e.message||e).slice(0,160),ev:PC.ev})}catch(x){}}
+  PC.busy=false;
+}
+function pcStart(){if(PC.timer)return;pcPoll();PC.timer=setInterval(pcPoll,20000);try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>PC.wake=w).catch(()=>{})}catch(e){}}
+function pcStop(){clearInterval(PC.timer);PC.timer=null;try{PC.wake&&PC.wake.release()}catch(e){}PC.wake=null}
+function pcPanel(I){
+  const d=PC.data,ci=d&&d.inns&&d.inns[d.cur],age=PC.at?Math.round((Date.now()-PC.at)/1000):null;
+  return `<div class="card sheet"><h3>Following Play-Cricket</h3>
+  <p class="sm" style="margin-top:0">The overlay shows the Play-Cricket score, checked every 20 seconds. Keep this screen open. Commentary and crowd are muted in this mode.</p>
+  ${!PC.cfg.worker?`<p class="sm" style="color:var(--red)">Relay address not set yet. Add it under <b>Stream → Play-Cricket relay</b>.</p>`:''}
+  <label for="pc_url">Play-Cricket match link</label><div class="row"><input id="pc_url" value="${esc(live.pcUrl||'')}" placeholder="https://….play-cricket.com/website/results/…" style="flex:1"><button data-a="pcurl">Save</button></div>
+  <div style="margin-top:12px;font-weight:600">${ci?`${esc(ci.team)} ${ci.runs}-${ci.wkts} (${esc(ci.overs||'0')} ov)`:'No score read yet'}</div>
+  <div class="sm mute">${PC.err?`<span style="color:var(--red)">${esc(PC.err)}</span>`:age!=null?`Updated ${age<60?age+' s':Math.round(age/60)+' min'} ago`:''}</div>
+  <div class="row" style="margin-top:12px"><button data-a="pcnow">↻ Check now</button><button class="pri" data-a="pcback">Score here instead</button>${ci?`<button data-a="pcadopt">Use this total & end innings</button>`:''}</div>
+  <p class="sm mute">“Use this total & end innings” copies the Play-Cricket total into this app, so the target is right when you score your own batting.</p></div>`;
+}
+function pcBar(bar,ttl){
+  const d=PC.data,ci=d&&d.inns&&d.inns[d.cur];if(!ci){bar.classList.add('hide');return true}
+  ttl.innerHTML='';
+  const m=match,ti=m?m.teams.findIndex(t=>t.name.toLowerCase().split(' ')[0]===String(ci.team).toLowerCase().split(' ')[0]):-1;
+  const short=ti>=0?m.teams[ti].short:String(ci.team).slice(0,3).toUpperCase(),col=ti>=0?m.teams[ti].col:'#0b3b2c';
+  const bats=(d.batters||[]).filter(b=>!b.out).slice(-2),bw=d.bowler;
+  const p=b=>b?`<div class="p ${b.strike?'st':''}"><span>${esc(b.name)}</span><span><b>${b.r??''}</b> <i>${b.b!=null?'('+b.b+')':''}</i></span></div>`:`<div class="p"><span style="opacity:.5">—</span></div>`;
+  let info=`<span class="k">RUN RATE</span><span>${ballsOf(ci.overs)?(ci.runs*6/ballsOf(ci.overs)).toFixed(2):'0.00'}</span>`;
+  if(d.result)info=`<span>${esc(d.result)}</span>`;
+  else if(d.cur>0&&d.inns[0]){const tgt=d.inns[0].runs+1;info=`<span class="k">TARGET ${tgt}</span><span>Need ${Math.max(0,tgt-ci.runs)}</span>`}
+  bar.style.setProperty('--tc',col);
+  bar.innerHTML=`<div class="b-team"><span class="s">${esc(short)}</span><span class="sc">${ci.runs}-${ci.wkts}</span><span class="ov">${esc(ci.overs||'0')} ov</span></div>
+  ${bats.length||bw?`<div class="b-bat">${p(bats[0])}${p(bats[1])}</div>
+  <div class="b-bowl"><div class="p"><span>${bw?esc(bw.name):''}</span><span><b>${bw?(bw.w??'')+'-'+(bw.r??''):''}</b> ${bw&&bw.o!=null?'<i style="font-style:normal;opacity:.7;font-size:1.5vw">'+esc(bw.o)+'</i>':''}</span></div><div class="sm" style="font-size:1.1vw;opacity:.6">via Play-Cricket</div></div>`:`<div class="b-bat" style="flex:2.6"><div class="p"><span>${esc(ci.team)}</span><span style="opacity:.7">Live score via Play-Cricket</span></div></div>`}
+  <div class="b-info">${info}</div>`;
+  bar.classList.remove('hide');return true;
+}
+let pcSeen=null;
+function pcOverlayEvents(){
+  if(!pcOn()){pcSeen=null;return}
+  ovBar();
+  const last=PC.ev[PC.ev.length-1];
+  if(pcSeen===null){pcSeen=last?last.id:'';return}
+  if(last&&last.id!==pcSeen){pcSeen=last.id;const f={type:last.ty,team:0,bat:0,bowl:0,score:last.sc,br:'',bb:''};
+    const el=$('#pop');if(el){const w=last.ty==='W'?'WICKET':last.ty==='6'?'SIX':'FOUR',cls=last.ty==='W'?'tW':last.ty==='6'?'t6':'t4';
+      el.innerHTML=`<div class="w ${cls}">${w}</div>${last.txt?`<div class="d">${esc(last.txt)}</div>`:''}`;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(popT);popT=setTimeout(()=>el.classList.remove('show'),3800)}}
+}
 function rScore(){
   if(!match||!S||!S.cur){app.innerHTML=head(`<h1 style="color:#fff">No live match</h1>`)+`<div class="band"><a class="btn pri" href="#new">+ Start a new match</a></div>`;return}
   const I=S.cur,bt=p=>I.bt[p]||{r:0,b:0},bw=I.bo!=null?I.bw[I.bo]:null;
@@ -479,6 +581,7 @@ function rScore(){
   const chip=s=>`<span class="chip ${/W/.test(s)?'cW':s==='4'?'c4':s==='6'?'c6':/wd|nb|b|lb/.test(s)?'cx':''}">${esc(s)}</span>`;
   let body='';
   if(sheet&&['endm','dls'].includes(sheet.t))body=sheetHtml(I);
+  else if(pcOn()&&!I.closed)body=pcPanel(I);
   else if(I.closed){
     body=`<div class="card sheet"><h3>${esc(I.why)}</h3><p>${esc(tn(I.bat))} ${I.runs}-${I.w} (${ovs(I.lb)} ov)</p>${S.inn.length<2&&!S.done?`<p class="sm mute">Target ${I.runs+1}</p><div class="row"><button class="pri" data-a="nextinn">Start 2nd innings</button><button data-a="endm">End match</button><button data-a="undo">↶ Undo last</button></div>`:`<p><b>${esc(S.result)}</b></p><div class="row"><a class="btn pri" href="#card">Final scorecard</a><a class="btn" href="#hl">Highlights</a><button data-a="undo">↶ Undo last</button></div>`}</div>`;
   }else body=picker(I)||sheetHtml(I)||`<div class="pad">
@@ -492,7 +595,7 @@ function rScore(){
    <div class="sm mute" style="margin-top:8px">${I.over.length?'This over':'Last over'}</div><div class="chips">${(I.over.length?I.over:I.prevOver).map(chip).join('')||'<span class="sm mute">No balls yet</span>'}</div>
    <div class="sm mute" style="margin-top:8px">Partnership ${I.part.r} (${I.part.b}) · Extras ${I.ex.wd+I.ex.nb+I.ex.b+I.ex.lb}</div></div></div>
    <div class="l-body">${body}</div>
-   <div class="l-ctrl">${!S.done?`<div class="card"><h3>Match</h3><div class="row">${!I.closed?'<button data-a="end">End innings</button>':''}${S.inn.length===2?'<button data-a="dls">DLS / reduce overs</button>':''}<button class="dang" data-a="endm">End match</button><button data-a="undo">↶ Undo last</button></div><p class="sm mute" style="margin:8px 0 0">Innings end by themselves on overs, all out or target reached. Use these for declarations, rain or a concession.</p></div>`:''}
+   <div class="l-ctrl">${!S.done&&!I.closed?`<div class="card" style="margin-bottom:14px"><h3>This innings</h3><div class="row"><button data-a="pcmode" data-v="score" class="${pcOn()?'':'on'}">Score here</button><button data-a="pcmode" data-v="follow" class="${pcOn()?'on':''}">Follow Play-Cricket</button></div><p class="sm mute" style="margin:8px 0 0">Use Follow when the opposition score on Play-Cricket and nobody is free to score here.</p></div>`:''}${!S.done?`<div class="card"><h3>Match</h3><div class="row">${!I.closed?'<button data-a="end">End innings</button>':''}${S.inn.length===2?'<button data-a="dls">DLS / reduce overs</button>':''}<button class="dang" data-a="endm">End match</button><button data-a="undo">↶ Undo last</button></div><p class="sm mute" style="margin:8px 0 0">Innings end by themselves on overs, all out or target reached. Use these for declarations, rain or a concession.</p></div>`:''}
    <div class="card" style="margin-top:14px"><h3>Stream</h3><div class="row">
     <button data-a="mark">★ Mark moment</button><button data-a="golive" class="${live.streamStart?'on':''}">${live.streamStart?'Live since '+new Date(live.streamStart).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Stream is live now'}</button>
     <button data-a="showcard" class="${live.show==='card'?'on':''}">${live.show==='card'?'Hide scorecard':'Scorecard on stream'}</button></div>
@@ -512,7 +615,8 @@ function rCard(){
     ${I.bo_ord.map(p=>{const b=I.bw[p];return `<tr><td><b>${esc(nm(I.fld,p))}</b></td><td class="r">${ovs(b.b)}</td><td class="r">${b.m}</td><td class="r">${b.r}</td><td class="r"><b>${b.w}</b></td><td class="r">${rr(b.r,b.b)}</td><td class="r">${b.wd}</td><td class="r">${b.nb}</td></tr>`}).join('')}</tbody></table></div></div>`}).join('')+(S.result?`<div class="card"><h2>${esc(S.result)}</h2></div>`:'')+'</div>';
 }
 
-let hlLead=20;try{const v=parseInt(localStorage.getItem('hllead'),10);if(v>=0&&v<=120)hlLead=v}catch(e){}
+let hlLead=20,hlLeadPc=45;try{const v=parseInt(localStorage.getItem('hlleadpc'),10);if(v>=0&&v<=300)hlLeadPc=v}catch(e){}
+let _hl0=0;try{const v=parseInt(localStorage.getItem('hllead'),10);if(v>=0&&v<=120)hlLead=v}catch(e){}
 function hlItems(){
   if(!S)return[];
   const out=[];
@@ -526,6 +630,8 @@ function hlItems(){
     if(f.ms)out.push(Object.assign({},base,{k:f.ms>=100?'HUNDRED':'FIFTY',ty:'MS',bw:null,x:`${b} reaches ${f.ms}`}));
     if(f.ie)out.push(Object.assign({},base,{k:f.res?'RESULT':'INNINGS END',ty:'IE',bt:null,bw:null,x:f.res||`${tn(f.team)} ${f.score}`}));
   });
+  (match.ev||[]).forEach(e=>{if(e.k!=='pc')return;const k={'4':'FOUR','6':'SIX','W':'WICKET'}[e.ty];if(!k)return;
+    out.push({t:e.t-hlLeadPc*1000,k,ty:e.ty,x:(e.txt&&e.txt!=='Wicket'?e.txt+' ':'')+'via Play-Cricket',s:e.sc,o:e.ov,tm:null,bt:null,bw:null,pc:true})});
   (match.ev||[]).forEach((e,i)=>{if(e.k!=='mark')return;let last=null;for(const f of S.feed){if(f.i<i)last=f;else break}
     out.push({t:e.t,k:'MARKED',ty:'MK',x:e.note||'Moment to check',s:last?last.score:'0-0',o:last&&last.lb!=null?ovs(last.lb):'',tm:last?last.team:null,bt:null,bw:null})});
   out.sort((a,b)=>a.t-b.t);
@@ -534,7 +640,7 @@ function hlItems(){
 }
 let hlF={tm:'',bt:'',bw:'',ty:''};
 const hlStart=()=>match&&(match.streamStart||(match.id===live.matchId?live.streamStart:null))||null;
-const hlBase=()=>hlStart()||(S&&S.feed[0]&&S.feed[0].t)||0;
+const hlBase=()=>hlStart()||(S&&S.feed[0]&&S.feed[0].t)||(match&&(((match.ev||[]).find(e=>e.t)||{}).t||match.created))||0;
 const hlFilter=L=>L.filter(h=>(hlF.tm===''||String(h.tm)===hlF.tm)&&(!hlF.bt||h.bt===hlF.bt)&&(!hlF.bw||h.bw===hlF.bw)&&(!hlF.ty||h.ty===hlF.ty||(hlF.ty==='B'&&(h.ty==='4'||h.ty==='6'))));
 const clock=ms=>{ms=Math.max(0,ms);const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function hlText(chapters){
@@ -557,6 +663,7 @@ function rHl(){
   app.innerHTML=head(liveLine())+`<div class="band"><div class="card"><h2>Highlights log</h2>
   <p class="sm mute">${hlStart()?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
   <div class="row" style="margin-bottom:12px;align-items:center"><label for="hllead" style="margin:0">Start each clip</label><input id="hllead" type="number" min="0" max="120" step="5" inputmode="numeric" value="${hlLead}" style="width:90px"><span class="sm">seconds before it was scored</span></div>
+  <div class="row" style="margin-bottom:8px;align-items:center"><label for="hlleadpc" style="margin:0">Play-Cricket moments: start</label><input id="hlleadpc" type="number" min="0" max="300" step="5" inputmode="numeric" value="${hlLeadPc}" style="width:90px"><span class="sm">seconds earlier (extra, for the sync delay)</span></div>
   <p class="sm mute" style="margin-top:0">Covers the gap between the shot, the umpire's signal and the scorer's tap. 20 seconds suits most club games; raise it if your scorer is slower.</p>
   <h3 style="margin-top:16px">Filter</h3>
   <div class="row" style="gap:6px;margin-bottom:10px">${T.map(([v,t])=>`<button data-a="hlty" data-v="${v}" class="${hlF.ty===v?'on':''}" style="min-height:38px;padding:0 12px">${t}</button>`).join('')}</div>
@@ -626,6 +733,8 @@ function rStream(){
   <label for="st_link">Paste this into PRISM or OBS</label><textarea id="st_link" readonly style="min-height:90px;font-size:14px">${esc(ovLink())}</textarea>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="stcopy">Copy link</button><a class="btn" href="${esc(ovLink())}" target="_blank" rel="noopener">Preview</a></div>
   <p class="sm mute">Anyone with the link can see the score strip (that's the point: it goes on a public stream). Only signed-in scorers can change scores.</p></div></div>
+  <div class="card" style="margin-top:14px"><h2>Play-Cricket relay</h2><p class="sm">Needed for “Follow Play-Cricket”. Paste the address of your Cloudflare Worker (it ends in <code>.workers.dev</code>).</p>
+  <div class="row"><input id="pc_worker" value="${esc(PC.cfg.worker||'')}" placeholder="https://pc-relay.yourname.workers.dev" style="flex:1"><button data-a="pcworker">Save</button></div></div>
   <div class="card" style="margin-top:14px"><h2>Phone-only setup (PRISM Live Studio, free)</h2>
   <p class="sm"><b>1.</b> On the streaming phone install <b>PRISM Live Studio</b> and connect your YouTube channel. The free version streams to one channel; for Facebook as well, use a second phone with PRISM pointed at Facebook, with the same overlay link.</p>
   <p class="sm"><b>2.</b> Swipe to <b>My Studio → Widget → Web</b>, paste the overlay link, and stretch the widget to fill the screen.</p>
@@ -644,6 +753,7 @@ function rLogin(){
 function ovBar(){
   const bar=$('#bar'),ttl=$('#ovtitle');if(!bar)return;
   if(!match||!S||!S.cur){bar.classList.add('hide');ttl.innerHTML='';return}
+  if(pcOn()&&pcBar(bar,ttl))return;
   const I=S.cur,m=match,started=S.feed.length>0||I.st!=null;
   if(!started){bar.classList.add('hide');const tw=m.toss;ttl.innerHTML=`<div class="title"><h2>${esc(m.teams[0].name)} v ${esc(m.teams[1].name)}</h2><p>${esc(m.title||'')}${m.title?' · ':''}${esc(m.teams[tw.w].name)} won the toss and chose to ${tw.el} · ${m.overs} overs</p></div>`;return}
   ttl.innerHTML='';
@@ -803,7 +913,9 @@ function ensureCtx(vol){
 const COM_CATS=[['six','Six','“That’s gone miles! SIX!”'],['four','Four','“Cracking shot, four!”'],['bowled','Bowled','“Bowled him! Timber!”'],['caught','Caught','“Up in the air… and taken!”'],['lbw','LBW','“Big appeal… and he’s given it!”'],['runout','Run out','“Direct hit! He’s gone!”'],['stumped','Stumped','“Stumped! Lightning quick!”'],['wicket','Any wicket','“That’s a wicket!”'],['fifty','Fifty','“Fifty up! Raise the bat!”'],['hundred','Hundred','“A hundred! What a knock!”'],['hattrick','Hat-trick','“Hat-trick! Three in three!”'],['dot','Dot ball','“Well bowled, no run.”'],['reaction','Reaction','“What a hit, mate.” (second voice)'],['innings','End of innings','“That’s the end of the innings.”'],['win','Match won','“And that’s the game!”']];
 const CROWD_CATS=[['ambience','Crowd background','30–60 s of crowd murmur; it loops'],['roar','Crowd roar','big roar for 4s, 6s, wickets'],['cheer','Cheering / applause','after boundaries and milestones'],['groan','Groan','“Ooooh” after a near miss or dot']];
 let SOUNDS={};const SBUF=new Map();
-function soundsSub(){db.doc('sounds').onSnapshot(s=>{SOUNDS=s.exists&&s.data()?JSON.parse(JSON.stringify(s.data())):{};if(view==='sounds'&&!REC.mr)render();crowdAmbience()},()=>{})}
+let soundsOn=false;
+const needSounds=()=>view==='sounds'||(view==='overlay'?(ovCfg.voice&&ovCfg.rec)||ovCfg.crowd:(stCfg.dev&&stCfg.rec)||stCfg.crowd);
+function soundsSub(){if(soundsOn||!db)return;soundsOn=true;db.doc('sounds').onSnapshot(s=>{SOUNDS=s.exists&&s.data()?JSON.parse(JSON.stringify(s.data())):{};if(view==='sounds'&&!REC.mr)render();crowdAmbience()},()=>{})}
 const clipsOf=(cat,who)=>Object.entries(SOUNDS[cat]||{}).map(([id,c])=>Object.assign({id},c)).filter(c=>c&&c.data&&(!who||!c.who||c.who===who||c.who==='X'));
 async function clipBuf(c){
   if(SBUF.has(c.id))return SBUF.get(c.id);
@@ -975,11 +1087,12 @@ document.addEventListener('change',e=>{
   if(t.dataset.up&&t.files&&t.files[0]){saveClip(t.dataset.up,t.files[0],studioWho,t.dataset.x==='1');t.value=''}
   if(t.dataset.fill)fillTeam(t.dataset.fill,t.value);
   if(t.id==='hl_tm'){hlF.tm=t.value;render()}if(t.id==='hl_bt'){hlF.bt=t.value;render()}if(t.id==='hl_bw'){hlF.bw=t.value;render()}
+  if(t.id==='hlleadpc'){const v=Math.max(0,Math.min(300,parseInt(t.value,10)||0));hlLeadPc=v;try{localStorage.setItem('hlleadpc',String(v))}catch(x){}render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
     if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
     if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_rec')stCfg.rec=t.checked;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
-    saveSt();const L=$('#st_link');if(L)L.value=ovLink();
+    saveSt();if(needSounds())soundsSub();const L=$('#st_link');if(L)L.value=ovLink();
   }
 });
 document.addEventListener('input',e=>{
@@ -1029,6 +1142,12 @@ document.addEventListener('click',async e=>{
     case 'showcard':setLive({show:live.show==='card'?'':'card'});break;
     case 'golivematch':subMatch(v);setLive({matchId:v,streamStart:null,show:''});location.hash='score';break;
     case 'pasttab':pastTab=v;render();break;
+    case 'pcmode':{if(v==='follow'&&!PC.cfg.worker)toast('Add the Play-Cricket relay address on the Stream page first');await setLive(v==='follow'?{pcMode:v,pcPoller:DEV}:{pcMode:v});pcMaybe();break}
+    case 'pcurl':{const u=($('#pc_url').value||'').trim();if(!/^https:\/\/[^ ]*play-cricket\.com\//i.test(u)){toast('Paste a play-cricket.com match link');break}await setLive({pcUrl:u});await db.doc('live/pc').set({d:null,at:0,err:'',ev:[]});PC.data=null;pcPoll();break}
+    case 'pcnow':pcPoll();break;
+    case 'pcback':await setLive({pcMode:'score'});pcStop();break;
+    case 'pcadopt':{const d=PC.data,ci=d&&d.inns&&d.inns[d.cur];if(!ci)break;push({k:'setinn',runs:ci.runs,wkts:ci.wkts,lb:ballsOf(ci.overs),t:now});await setLive({pcMode:'score'});pcStop();toast('Innings total copied from Play-Cricket');break}
+    case 'pcworker':{const u=($('#pc_worker').value||'').trim();if(u&&!/^https:\/\//.test(u)){toast('The address should start with https://');break}try{await db.doc('settings/pc').set({worker:u});PC.cfg.worker=u;toast('Saved')}catch(x){toast('Could not save')}break}
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
@@ -1053,7 +1172,7 @@ function route(){
   const h=(location.hash||'#home').slice(1)||'home';
   if(view==='overlay'&&h!=='overlay'){ovBuilt=false;ovOn=false;location.reload();return}
   if(h!==view&&(h.startsWith('past-')||view.startsWith('past-')))hlF={tm:'',bt:'',bw:'',ty:''};
-  view=h;sheet=null;render();
+  view=h;sheet=null;if(needSounds())soundsSub();render();
 }
 addEventListener('hashchange',route);
 
@@ -1072,17 +1191,19 @@ function mkDb(rt){
   firebase.initializeApp(cfg);
   db=mkDb(firebase.database());
   const timer=setTimeout(()=>{if(!ready){ready=true;render()}},10000);
-  if(view!=='overlay')firebase.auth().onAuthStateChanged(u=>{user=u;authReady=true;render()});else authReady=true;
+  if(view!=='overlay')firebase.auth().onAuthStateChanged(u=>{user=u;authReady=true;pcMaybe();render()});else authReady=true;
   db.doc('live/current').onSnapshot(s=>{
     clearTimeout(timer);
     live=s.exists?JSON.parse(JSON.stringify(s.data()||{})):{};
     const first=!ready;ready=true;
+    pcMaybe();
     if((live.matchId||null)!==curId)subMatch(live.matchId);
     else if(first)render();
     else if(view!=='overlay'&&!sheet)onData();
     else if(view==='overlay')ovUpdate();
   },()=>{ready=true;render()});
-  soundsSub();
+  pcSub();
+  if(needSounds())soundsSub();
   if(view!=='overlay'){
     subList();
     db.doc('settings/dls').onSnapshot(s=>{const d=s.exists?s.data():null;dlsTab=d&&Array.isArray(d.rows)&&d.rows.length===51?d.rows.map(r=>String(r).split(',').map(Number)):null});
