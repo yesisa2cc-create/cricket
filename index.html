@@ -270,11 +270,11 @@ function subList(){
     if(view==='new')for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML='<option value="">New team…</option>'+teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');sel.value=cur}}
   });
 }
-function onData(){if(view==='new'||view==='dls'||view==='sounds')return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
+function onData(){if(['new','dls','sounds','club','fixtures'].includes(view))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
 /* ---------- views ---------- */
 function nav(){
-  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['matches','Matches'],['stream','Stream']];
+  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['matches','Matches'],['fixtures','Fixtures'],['club','Club'],['stream','Stream']];
   return '<nav>'+L.map(([h,t])=>`<a href="#${h}" class="${view===h?'cur':''}">${t}</a>`).join('')+'</nav>';
 }
 function render(){
@@ -284,7 +284,7 @@ function render(){
   if(!ready||!authReady){return}
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
-  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds}[view]||rHome)();
+  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
 const isPast=()=>view.startsWith('past-');
@@ -325,8 +325,9 @@ function rHome(){
       <div style="font-weight:700;margin-top:2px">${esc(m.title||'Match')} · ${esc(tn(0))} v ${esc(tn(1))}</div>
       ${inPlay?`<div class="big" style="font-size:40px;color:var(--g2)">${esc(m.teams[S.cur.bat].short||tn(S.cur.bat))} ${S.cur.runs}-${S.cur.w} <small style="color:var(--mute)">${ovs(S.cur.lb)} ov</small></div>`:''}
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
-    <p style="margin-top:26px"><a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.8 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
+    <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
+    <p class="sm mute">Version 1.9 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -337,41 +338,175 @@ function rMatches(){
   <p class="sm mute" style="margin-bottom:0">View opens a match read-only. Make live switches the scorer and the stream overlay to that match.</p></div></div>`;
 }
 
+/* ---------- Club squad + Fixtures ---------- */
+const ROLES=['Batter','All-rounder','Bowler','Wicket-keeper'];
+const ROLE_SHORT={'Batter':'BAT','All-rounder':'AR','Bowler':'BWL','Wicket-keeper':'WK'};
+let CLUB={name:'Milton Keynes CC',short:'MKCC',col:'#0b4169',teams:['1st XI','2nd XI'],members:[]},FIX=[],fxPrefill=null,fxEdit=null,fxPreview=null;
+const XI={a:null,b:null};// per side: {team:'1st XI', order:[memberId], cap:id, wk:id}
+const clubSave=async()=>{try{await db.doc('club/main').set(JSON.parse(JSON.stringify(CLUB)))}catch(e){toast(/PERMISSION/i.test(String(e&&(e.code||e.message)))?'Only signed-in scorers can change the club squad.':'Could not save')}};
+const mid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{try{return new Date(s+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return s}};
+function clubSub(){
+  db.doc('club/main').onSnapshot(s=>{if(s.exists&&s.data()){const d=JSON.parse(JSON.stringify(s.data()));CLUB=Object.assign({teams:['1st XI','2nd XI'],members:[]},d);CLUB.members=Array.isArray(CLUB.members)?CLUB.members.filter(Boolean):Object.values(CLUB.members||{});CLUB.teams=Array.isArray(CLUB.teams)?CLUB.teams:Object.values(CLUB.teams||{})}
+    if(view==='club'&&!(document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()},()=>{});
+  db.list('fixtures',a=>{FIX=a.sort((x,y)=>(x.date+(x.time||'')).localeCompare(y.date+(y.time||'')));if(['fixtures','home'].includes(view)&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()});
+}
+/* ----- Club page ----- */
+function rClub(){
+  const teamSel=(v,i)=>`<select data-cm="team" data-i="${i}" style="min-height:38px;padding:4px 8px">${[['both','Both'],...CLUB.teams.map((t,j)=>[String(j),t])].map(([k,t])=>`<option value="${k}" ${String(v)===k?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  const roleSel=(v,i)=>`<select data-cm="role" data-i="${i}" style="min-height:38px;padding:4px 8px">${ROLES.map(r=>`<option ${v===r?'selected':''}>${r}</option>`).join('')}</select>`;
+  const ms=CLUB.members.map((m,i)=>Object.assign({i},m)).sort((a,b)=>a.name.localeCompare(b.name));
+  app.innerHTML=head(`<h1 style="color:#fff">Club squad</h1><p style="color:#cfe3d8;margin:0">Add every member once. On match day you pick the Playing XI from this list.</p>`)+`<div class="band">
+  <div class="card"><div class="grid2"><div><label for="cl_name">Club name</label><input id="cl_name" value="${esc(CLUB.name)}"></div><div class="grid2"><div><label for="cl_short">Short code</label><input id="cl_short" maxlength="5" value="${esc(CLUB.short)}"></div><div><label for="cl_col">Colour</label><input id="cl_col" type="color" value="${esc(CLUB.col||'#0b4169')}"></div></div></div>
+  <label for="cl_teams">Teams (comma separated)</label><input id="cl_teams" value="${esc(CLUB.teams.join(', '))}">
+  <div class="row" style="margin-top:10px"><button class="pri" data-a="clsave">Save club details</button></div></div>
+  <div class="card" style="margin-top:14px"><h2>Members <span class="mute" style="font-size:18px">${CLUB.members.length}</span></h2>
+  <div class="row" style="align-items:flex-end"><div style="flex:2 1 200px"><label for="cm_name">Name</label><input id="cm_name" placeholder="e.g. H Kayani"></div>
+  <div style="flex:1 1 140px"><label for="cm_role">Role</label><select id="cm_role">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select></div>
+  <div style="flex:1 1 120px"><label for="cm_team">Usual team</label><select id="cm_team"><option value="both">Both</option>${CLUB.teams.map((t,j)=>`<option value="${j}">${esc(t)}</option>`).join('')}</select></div>
+  <button class="pri" data-a="cmadd">+ Add</button></div>
+  <div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Usual team</th><th></th></tr></thead><tbody>
+  ${ms.map(m=>`<tr><td><input data-cm="name" data-i="${m.i}" value="${esc(m.name)}" style="min-height:38px;padding:4px 8px"></td><td>${roleSel(m.role,m.i)}</td><td>${teamSel(m.team??'both',m.i)}</td><td class="r"><button data-a="cmdel" data-v="${m.i}" style="min-height:36px;padding:0 10px">✕</button></td></tr>`).join('')||'<tr><td colspan="4" class="mute">No members yet. Add them above, or paste a list below.</td></tr>'}
+  </tbody></table></div>
+  <details style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Paste a list of members</summary>
+  <p class="sm">One per line: <code>Name, Role, Team</code>. Role and team are optional, e.g. <code>H Kayani, Batter, 2nd XI</code> or just <code>M Ali</code>. Roles: Batter, All-rounder, Bowler, Wicket-keeper (or BAT, AR, BWL, WK).</p>
+  <textarea id="cm_paste" style="min-height:160px"></textarea><div class="row" style="margin-top:8px"><button data-a="cmpaste">Add these members</button></div></details></div></div>`;
+}
+function roleOf(s){s=String(s||'').trim().toLowerCase();if(!s)return 'Batter';if(/^w|keep/.test(s))return 'Wicket-keeper';if(/^a|all/.test(s))return 'All-rounder';if(/^bo|^bw|bowl/.test(s))return 'Bowler';return 'Batter'}
+function teamOf(s){s=String(s||'').trim().toLowerCase();if(!s||/both|any/.test(s))return 'both';const j=CLUB.teams.findIndex(t=>t.toLowerCase()===s||t.toLowerCase().startsWith(s)||s.startsWith(t.toLowerCase().slice(0,3)));if(j>=0)return String(j);if(/^1|first/.test(s))return '0';if(/^2|second/.test(s))return '1';return 'both'}
+/* ----- Playing XI picker (inside New match) ----- */
+function xiPanel(k){
+  const x=XI[k];if(!x)return '';
+  const ti=CLUB.teams.indexOf(x.team);
+  const pool=CLUB.members.slice().sort((a,b)=>{const ra=(a.team===String(ti)||a.team==='both')?0:1,rb=(b.team===String(ti)||b.team==='both')?0:1;return ra-rb||a.name.localeCompare(b.name)});
+  const chosen=x.order.map(id=>CLUB.members.find(m=>m.id===id)).filter(Boolean);
+  const pill=r=>`<span class="sm" style="font-weight:700;color:var(--mute)">${ROLE_SHORT[r]||''}</span>`;
+  return `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>Playing XI (${chosen.length})</b><span class="sm mute">Tap names to add, in batting order</span></div>
+  <ol style="padding-left:22px;margin:8px 0">${chosen.map((m,i)=>`<li style="margin:4px 0"><div class="row" style="gap:6px;flex-wrap:nowrap"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)} ${x.cap===m.id?'<b>(c)</b>':''}${x.wk===m.id?' <b>†</b>':''} ${pill(m.role)}</span>
+    <button type="button" data-a="xiup" data-k="${k}" data-v="${i}" style="min-height:34px;padding:0 8px" aria-label="Move up">↑</button><button type="button" data-a="xicap" data-k="${k}" data-v="${esc(m.id)}" class="${x.cap===m.id?'on':''}" style="min-height:34px;padding:0 8px">C</button><button type="button" data-a="xiwk" data-k="${k}" data-v="${esc(m.id)}" class="${x.wk===m.id?'on':''}" style="min-height:34px;padding:0 8px">WK</button><button type="button" data-a="xirm" data-k="${k}" data-v="${esc(m.id)}" style="min-height:34px;padding:0 8px">✕</button></div></li>`).join('')}</ol>
+  <div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${pool.filter(m=>!x.order.includes(m.id)).map(m=>`<button type="button" data-a="xiadd" data-k="${k}" data-v="${esc(m.id)}" style="justify-content:space-between;min-height:44px">${esc(m.name)} ${pill(m.role)}</button>`).join('')||'<span class="sm mute">Everyone is picked. Add members on the Club page.</span>'}</div></div>`;
+}
+function xiSync(k){
+  const x=XI[k],box=$('#'+k+'xi');if(box)box.innerHTML=xiPanel(k);
+  if(!x)return;
+  const names=x.order.map(id=>(CLUB.members.find(m=>m.id===id)||{}).name).filter(Boolean);
+  const ta=$('#'+k+'pl');if(ta)ta.value=names.join('\n');
+}
+function xiChoose(k,team){
+  XI[k]={team,order:[],cap:null,wk:null};
+  $('#'+k+'name').value=CLUB.name+' '+team;$('#'+k+'short').value=CLUB.short;$('#'+k+'col').value=CLUB.col||'#0b4169';
+  xiSync(k);
+}
+/* ----- Fixtures page ----- */
+function fxForm(f){
+  f=f||{};
+  return `<div class="card sheet" id="fxform"><h3>${f.id?'Edit fixture':'Add a fixture'}</h3>
+  <div class="grid2"><div class="grid2"><div><label for="fx_date">Date</label><input id="fx_date" type="date" value="${esc(f.date||'')}"></div><div><label for="fx_time">Start</label><input id="fx_time" type="time" value="${esc(f.time||'12:30')}"></div></div>
+  <div class="grid2"><div><label for="fx_team">Our team</label><select id="fx_team">${CLUB.teams.map(t=>`<option ${f.team===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div><div><label for="fx_venue">Home or away</label><select id="fx_venue"><option ${f.venue!=='Away'?'selected':''}>Home</option><option ${f.venue==='Away'?'selected':''}>Away</option></select></div></div></div>
+  <div class="grid2"><div><label for="fx_opp">Opponent</label><input id="fx_opp" value="${esc(f.opp||'')}" placeholder="e.g. ATCC 2nd XI"></div><div class="grid2"><div><label for="fx_overs">Overs</label><input id="fx_overs" type="number" min="1" max="100" value="${esc(f.overs||45)}"></div><div><label for="fx_comp">Competition</label><input id="fx_comp" value="${esc(f.comp||'')}" placeholder="e.g. Cherwell League"></div></div></div>
+  <label for="fx_pc">Play-Cricket match link</label><input id="fx_pc" value="${esc(f.pc||'')}" placeholder="https://miltonkeynes.play-cricket.com/website/results/…">
+  <label for="fx_yt">YouTube stream link (optional)</label><input id="fx_yt" value="${esc(f.yt||'')}" placeholder="https://youtube.com/live/…">
+  <div class="row" style="margin-top:12px"><button class="pri" data-a="fxsave" data-v="${esc(f.id||'')}">Save fixture</button><button data-a="fxcancel">Cancel</button></div></div>`;
+}
+function fxRow(f,today){
+  const done=f.matchId&&matches.find(x=>x.id===f.matchId);
+  return `<div class="item" style="${f.date===today?'background:light-dark(#eef7f1,#16261d);margin:0 -16px;padding:10px 16px':''}"><div><b>${esc(fmtDate(f.date))}</b> <span class="mute sm">${esc(f.time||'')}</span>${f.date===today?' <span class="sm" style="color:var(--g2);font-weight:700">TODAY</span>':''}<br>
+  ${esc(CLUB.short)} ${esc(f.team)} <span class="mute">${f.venue==='Away'?'@':'v'}</span> ${esc(f.opp||'TBC')} <span class="sm mute">${f.comp?'· '+esc(f.comp):''} · ${esc(f.overs||'')} ov</span>
+  <div class="sm">${f.pc&&/^https:\/\//.test(f.pc)?`<a href="${esc(f.pc)}" target="_blank" rel="noopener">Play-Cricket</a>`:'<span class="mute">No Play-Cricket link</span>'}${f.yt&&/^https:\/\//.test(f.yt)?` · <a href="${esc(f.yt)}" target="_blank" rel="noopener">YouTube</a>`:''}</div></div>
+  <div class="row">${f.matchId?`<a class="btn" href="#past-${esc(f.matchId)}">${done&&compute(done).result?'Result':'Open'}</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start match</button>`}<button data-a="fxedit" data-v="${esc(f.id)}">Edit</button><button data-a="fxdel" data-v="${esc(f.id)}">✕</button></div></div>`;
+}
+function rFixtures(){
+  const today=todayISO(),up=FIX.filter(f=>f.date>=today),past=FIX.filter(f=>f.date<today).reverse();
+  app.innerHTML=head(`<h1 style="color:#fff">Fixtures</h1><p style="color:#cfe3d8;margin:0">Load the season once. On the day, tap Start match and everything is filled in.</p>`)+`<div class="band">
+  ${fxEdit!==null?fxForm(FIX.find(f=>f.id===fxEdit)):`<div class="row" style="margin-bottom:12px"><button class="pri" data-a="fxnew">+ Add fixture</button><button data-a="fxpastebox">Paste a list</button><a class="btn" href="#club">Club squad</a></div>`}
+  ${fxPreview?`<div class="card sheet" style="margin-top:12px"><h3>Check before saving (${fxPreview.length})</h3><div class="list">${fxPreview.map(f=>`<div class="item"><div><b>${esc(fmtDate(f.date))}</b> ${esc(f.time||'')} · ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp)}${f.pc?' · link ✓':''}</div></div>`).join('')}</div><div class="row" style="margin-top:10px"><button class="pri" data-a="fxpastesave">Save all</button><button data-a="fxpastecancel">Cancel</button></div></div>`:''}
+  <div id="fxpaste" style="display:none" class="card"><h3>Paste fixtures</h3><p class="sm">Copy the fixtures list from your club's Play-Cricket site (Matches → Fixtures & Results) and paste it here, or type one per line, e.g. <code>02/05/2026 12:30 MKCC 2nd XI v ATCC 2nd XI</code>. Links on the same line are kept. You'll see a preview before anything is saved.</p>
+  <textarea id="fx_text" style="min-height:180px"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="fxparse">Preview</button></div></div>
+  <div class="card list" style="margin-top:14px"><h2>Coming up</h2>${up.map(f=>fxRow(f,today)).join('')||'<p class="mute">No fixtures yet.</p>'}</div>
+  ${past.length?`<details class="card" style="margin-top:14px"><summary style="font-weight:600;cursor:pointer">Earlier fixtures (${past.length})</summary><div class="list">${past.map(f=>fxRow(f,today)).join('')}</div></details>`:''}</div>`;
+}
+function fxParse(text){
+  const out=[];const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  let lastDate='';const yr=new Date().getFullYear();
+  const lines=text.split(/\n+/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
+  for(const line of lines){
+    let date='';let m=line.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+    if(m){const y=m[3].length===2?'20'+m[3]:m[3];date=`${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`}
+    else if((m=line.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})[a-z]*\.?,?\s*(\d{4})?/))&&MON[m[2].toLowerCase()]){date=`${m[3]||yr}-${String(MON[m[2].toLowerCase()]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`}
+    else if((m=line.match(/([A-Za-z]{3})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})/))&&MON[m[1].toLowerCase()]){date=`${m[3]}-${String(MON[m[1].toLowerCase()]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`}
+    if(date)lastDate=date;
+    const v=line.split(/\s+(?:v|vs|v\.|versus)\s+/i);
+    if(v.length<2||!lastDate)continue;
+    const time=(line.match(/\b(\d{1,2}):(\d{2})\b/)||[])[0]||'';
+    const url=(line.match(/https:\/\/\S+/)||[])[0]||'';
+    const clean=s=>s.replace(/https:\/\/\S+/g,'').replace(/\b\d{1,2}:\d{2}\b/g,'').replace(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/g,'').replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s*/i,'').replace(/\b\d{1,2}(st|nd|rd|th)?\s+[A-Za-z]{3,9}\s*\d{0,4}\b/g,'').replace(/[@|]/g,' ').replace(/\s+/g,' ').trim();
+    const L=clean(v[0]),R=clean(v.slice(1).join(' v '));
+    const isUs=s=>new RegExp('\\b('+[CLUB.short,CLUB.name.split(' ')[0]].filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','i').test(s);
+    const usLeft=isUs(L)||!isUs(R),ours=usLeft?L:R,opp=usLeft?R:L;
+    const tm=(ours.match(/\b(1st|2nd|3rd|4th|first|second|third|1s|2s|3s)\b/i)||[])[1]||'';
+    const teamIdx=/^(1|first)/i.test(tm)?0:/^(2|second)/i.test(tm)?1:/^(3|third)/i.test(tm)?2:0;
+    out.push({date:lastDate,time,team:CLUB.teams[teamIdx]||CLUB.teams[0],venue:usLeft?'Home':'Away',opp,overs:45,comp:'',pc:url,yt:''});
+  }
+  return out;
+}
+function fxStart(f){
+  fxPrefill=f;location.hash='new';
+}
+function fxApplyPrefill(){
+  const f=fxPrefill;if(!f)return;fxPrefill=null;
+  const us=f.venue==='Away'?'b':'a',them=us==='a'?'b':'a';
+  $('#title').value=`${f.comp?f.comp+' · ':''}${CLUB.short} ${f.team} v ${f.opp||''}`.trim();$('#overs').value=f.overs||45;
+  const sel=$('#'+us+'saved');if(sel){sel.value='club:'+f.team;xiChoose(us,f.team)}
+  const sq=teams.find(t=>t.name.toLowerCase()===String(f.opp||'').toLowerCase());
+  if(sq){$('#'+them+'saved').value=sq.id;fillTeam(them,sq.id)}else $('#'+them+'name').value=f.opp||'';
+  if($('#pcurl'))$('#pcurl').value=f.pc||'';
+  NEWFIX=f.id;
+}
+let NEWFIX=null;
 function teamFields(k,label){
   return `<div class="card"><h3>${label}</h3>
-  <label for="${k}saved">Saved squad</label><select id="${k}saved" data-fill="${k}"><option value="">New team…</option>${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
+  <label for="${k}saved">Saved squad</label><select id="${k}saved" data-fill="${k}"><option value="">New team…</option>${CLUB.members.length?`<optgroup label="${esc(CLUB.name)} (club squad)">${CLUB.teams.map(t=>`<option value="club:${esc(t)}">${esc(CLUB.short)} ${esc(t)}</option>`).join('')}</optgroup>`:''}<optgroup label="Saved squads">${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</optgroup></select>
   <label for="${k}name">Team name</label><input id="${k}name" placeholder="e.g. MKCC Outlaws">
   <div class="grid2"><div><label for="${k}short">Short code (on overlay)</label><input id="${k}short" maxlength="5" placeholder="e.g. MKO"></div><div><label for="${k}col">Overlay colour</label><input id="${k}col" type="color" value="${k==='a'?'#0b3b2c':'#7a1020'}"></div></div>
-  <label for="${k}pl">Players, one per line, in batting order</label><textarea id="${k}pl" placeholder="Leave blank to use Player 1–11"></textarea></div>`;
+  <div id="${k}xi"></div><label for="${k}pl">Players, one per line, in batting order</label><textarea id="${k}pl" placeholder="Leave blank to use Player 1–11"></textarea></div>`;
 }
 function rNew(){
   app.innerHTML=head(`<h1 style="color:#fff">New match</h1>`)+`<div class="band"><form id="nf">
   <div class="card"><div class="grid2"><div><label for="title">Match title</label><input id="title" placeholder="e.g. League Div 2 · Round 4"></div>
   <div><label for="overs">Overs per innings</label><input id="overs" type="number" min="1" max="100" value="20" inputmode="numeric"></div></div>
   <div class="grid2"><div><label for="wdR">Runs for a wide</label><input id="wdR" type="number" min="0" max="5" value="1"></div><div><label for="nbR">Runs for a no-ball</label><input id="nbR" type="number" min="0" max="5" value="1"></div></div>
-  <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="fh" type="checkbox" checked style="width:22px;min-height:22px"> Free hit after a no-ball</label></div>
+  <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="fh" type="checkbox" checked style="width:22px;min-height:22px"> Free hit after a no-ball</label>
+  <label for="pcurl">Play-Cricket match link (optional, for Follow Play-Cricket)</label><input id="pcurl" placeholder="https://miltonkeynes.play-cricket.com/website/results/…"></div>
   <div class="grid2" style="margin-top:14px">${teamFields('a','Home team')}${teamFields('b','Away team')}</div>
   <div class="card" style="margin-top:14px"><div class="grid2"><div><label for="tw">Toss won by</label><select id="tw"><option value="0">Home team</option><option value="1">Away team</option></select></div>
   <div><label for="te">Elected to</label><select id="te"><option value="bat">Bat</option><option value="bowl">Bowl</option></select></div></div>
   <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="savesq" type="checkbox" checked style="width:22px;min-height:22px"> Save both squads for next time</label>
   <div class="row" style="margin-top:14px"><button class="pri" type="submit">Start match</button><a class="btn" href="#home">Cancel</a></div></div></form></div>`;
+  XI.a=null;XI.b=null;if(!fxPrefill)NEWFIX=null;fxApplyPrefill();
 }
 function fillTeam(k,id){
+  if(String(id).startsWith('club:')){xiChoose(k,id.slice(5));return}
+  XI[k]=null;const bx=$('#'+k+'xi');if(bx)bx.innerHTML='';
   const t=teams.find(x=>x.id===id);if(!t)return;
   $('#'+k+'name').value=t.name||'';$('#'+k+'short').value=t.short||'';$('#'+k+'col').value=t.col||'#0b3b2c';$('#'+k+'pl').value=(t.players||[]).join('\n');
 }
 async function createMatch(){
   const team=k=>{const name=$('#'+k+'name').value.trim()||(k==='a'?'Home':'Away');let pl=$('#'+k+'pl').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,15);
     if(pl.length<2)pl=Array.from({length:11},(_,i)=>'Player '+(i+1));
-    return{name,short:($('#'+k+'short').value.trim()||name.slice(0,3)).toUpperCase(),col:$('#'+k+'col').value,players:pl}};
+    const t={name,short:($('#'+k+'short').value.trim()||name.slice(0,3)).toUpperCase(),col:$('#'+k+'col').value,players:pl};
+    const x=XI[k];if(x){const ms=x.order.map(id=>CLUB.members.find(m=>m.id===id)).filter(Boolean);if(ms.length&&ms.map(m=>m.name).join('\n')===pl.join('\n')){t.roles=ms.map(m=>m.role);const ci=x.order.indexOf(x.cap),wi=x.order.indexOf(x.wk);if(ci>=0)t.cap=ci;if(wi>=0)t.wk=wi;t.club=true}}
+    return t};
   const A=team('a'),Bt=team('b'),tw=+$('#tw').value,el=$('#te').value;
   const id=Date.now().toString(36);
-  match={id,title:$('#title').value.trim(),created:Date.now(),overs:Math.max(1,+$('#overs').value||20),wdR:+$('#wdR').value,nbR:+$('#nbR').value,freeHit:$('#fh').checked,teams:[A,Bt],toss:{w:tw,el},batFirst:el==='bat'?tw:1-tw,ev:[]};
+  const pcu=($('#pcurl')&&$('#pcurl').value.trim())||'';
+  match={id,title:$('#title').value.trim(),created:Date.now(),pcUrl:/^https:\/\/[^ ]*play-cricket\.com\//i.test(pcu)?pcu:'',fixtureId:NEWFIX||'',overs:Math.max(1,+$('#overs').value||20),wdR:+$('#wdR').value,nbR:+$('#nbR').value,freeHit:$('#fh').checked,teams:[A,Bt],toss:{w:tw,el},batFirst:el==='bat'?tw:1-tw,ev:[]};
   S=compute(match);
   try{
     await db.doc('matches/'+id).set(match);
-    if($('#savesq').checked){for(const t of [A,Bt]){const slug=t.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'team';await db.doc('teams/'+slug).set(t)}}
-    live={matchId:id,streamStart:null,show:''};await db.doc('live/current').set(live);
+    if(NEWFIX){try{const f=FIX.find(x=>x.id===NEWFIX);if(f)await db.doc('fixtures/'+f.id).set(Object.assign({},f,{id:undefined,matchId:id}))}catch(x){}NEWFIX=null}
+    if($('#savesq').checked){for(const t of [A,Bt]){if(t.club)continue;const slug=t.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'team';await db.doc('teams/'+slug).set(t)}}
+    live={matchId:id,streamStart:null,show:'',pcUrl:match.pcUrl||null,pcMode:'score'};await db.doc('live/current').set(live);
     subMatch(id);location.hash='score';
   }catch(e){toast('Could not create the match ('+(e&&e.code||'error')+')')}
 }
@@ -608,7 +743,7 @@ function rCard(){
     const ex=I.ex.wd+I.ex.nb+I.ex.b+I.ex.lb;
     return `<div class="card" style="margin-bottom:14px"><h2>${esc(tn(I.bat))} · ${I.runs}-${I.w} <span class="mute" style="font-size:18px">(${ovs(I.lb)} ov)</span></h2>
     <div class="scroll"><table><thead><tr><th>Batter</th><th></th><th class="r">R</th><th class="r">B</th><th class="r">4s</th><th class="r">6s</th><th class="r">SR</th></tr></thead><tbody>
-    ${I.ba_ord.map(p=>{const b=I.bt[p];return `<tr><td><b>${esc(nm(I.bat,p))}</b></td><td class="sm mute">${esc(b.how)}</td><td class="r"><b>${b.r}</b></td><td class="r">${b.b}</td><td class="r">${b.f}</td><td class="r">${b.s}</td><td class="r">${sr(b.r,b.b)}</td></tr>`}).join('')}
+    ${I.ba_ord.map(p=>{const b=I.bt[p];return `<tr><td><b>${esc(nm(I.bat,p))}</b>${match.teams[I.bat].cap===p?' (c)':''}${match.teams[I.bat].wk===p?' †':''}</td><td class="sm mute">${esc(b.how)}</td><td class="r"><b>${b.r}</b></td><td class="r">${b.b}</td><td class="r">${b.f}</td><td class="r">${b.s}</td><td class="r">${sr(b.r,b.b)}</td></tr>`}).join('')}
     <tr><td>Extras</td><td class="sm mute">wd ${I.ex.wd}, nb ${I.ex.nb}, b ${I.ex.b}, lb ${I.ex.lb}</td><td class="r"><b>${ex}</b></td><td colspan="4"></td></tr></tbody></table></div>
     ${I.fow.length?`<p class="sm"><b>Fall of wickets:</b> ${I.fow.map(f=>`${f.r}-${f.w} (${esc(nm(I.bat,f.p))}, ${f.ov} ov)`).join(', ')}</p>`:''}
     <div class="scroll"><table><thead><tr><th>Bowler</th><th class="r">O</th><th class="r">M</th><th class="r">R</th><th class="r">W</th><th class="r">Econ</th><th class="r">Wd</th><th class="r">Nb</th></tr></thead><tbody>
@@ -1142,12 +1277,34 @@ document.addEventListener('click',async e=>{
     case 'showcard':setLive({show:live.show==='card'?'':'card'});break;
     case 'golivematch':subMatch(v);setLive({matchId:v,streamStart:null,show:''});location.hash='score';break;
     case 'pasttab':pastTab=v;render();break;
-    case 'pcmode':{if(v==='follow'&&!PC.cfg.worker)toast('Add the Play-Cricket relay address on the Stream page first');await setLive(v==='follow'?{pcMode:v,pcPoller:DEV}:{pcMode:v});pcMaybe();break}
+    case 'pcmode':{if(v==='follow'&&!PC.cfg.worker)toast('Add the Play-Cricket relay address on the Stream page first');await setLive(v==='follow'?Object.assign({pcMode:v,pcPoller:DEV},(!live.pcUrl&&match&&match.pcUrl)?{pcUrl:match.pcUrl}:{}):{pcMode:v});pcMaybe();break}
     case 'pcurl':{const u=($('#pc_url').value||'').trim();if(!/^https:\/\/[^ ]*play-cricket\.com\//i.test(u)){toast('Paste a play-cricket.com match link');break}await setLive({pcUrl:u});await db.doc('live/pc').set({d:null,at:0,err:'',ev:[]});PC.data=null;pcPoll();break}
     case 'pcnow':pcPoll();break;
     case 'pcback':await setLive({pcMode:'score'});pcStop();break;
     case 'pcadopt':{const d=PC.data,ci=d&&d.inns&&d.inns[d.cur];if(!ci)break;push({k:'setinn',runs:ci.runs,wkts:ci.wkts,lb:ballsOf(ci.overs),t:now});await setLive({pcMode:'score'});pcStop();toast('Innings total copied from Play-Cricket');break}
     case 'pcworker':{const u=($('#pc_worker').value||'').trim();if(u&&!/^https:\/\//.test(u)){toast('The address should start with https://');break}try{await db.doc('settings/pc').set({worker:u});PC.cfg.worker=u;toast('Saved')}catch(x){toast('Could not save')}break}
+    case 'clsave':{CLUB.name=$('#cl_name').value.trim()||CLUB.name;CLUB.short=($('#cl_short').value.trim()||CLUB.short).toUpperCase();CLUB.col=$('#cl_col').value;const ts=$('#cl_teams').value.split(',').map(s=>s.trim()).filter(Boolean);if(ts.length)CLUB.teams=ts;await clubSave();toast('Saved');render();break}
+    case 'cmadd':{const n=$('#cm_name').value.trim();if(!n){toast('Type a name');break}if(CLUB.members.some(m=>m.name.toLowerCase()===n.toLowerCase())){toast('Already in the squad');break}CLUB.members.push({id:mid(),name:n,role:$('#cm_role').value,team:$('#cm_team').value});await clubSave();render();const f=$('#cm_name');if(f)f.focus();break}
+    case 'cmdel':{const m=CLUB.members[+v];if(!m)break;CLUB.members.splice(+v,1);await clubSave();render();toast('Removed '+m.name);break}
+    case 'cmpaste':{const lines=$('#cm_paste').value.split('\n').map(s=>s.trim()).filter(Boolean);let n=0;for(const l of lines){const [nm2,r,t]=l.split(/[,\t;]/).map(s=>(s||'').trim());if(!nm2||CLUB.members.some(m=>m.name.toLowerCase()===nm2.toLowerCase()))continue;CLUB.members.push({id:mid(),name:nm2,role:roleOf(r),team:teamOf(t)});n++}await clubSave();render();toast(n+' added');break}
+    case 'xiadd':{const k=el.dataset.k,x=XI[k];if(!x)break;if(x.order.length>=15){toast('15 players at most');break}x.order.push(v);xiSync(k);break}
+    case 'xirm':{const k=el.dataset.k,x=XI[k];x.order=x.order.filter(i=>i!==v);if(x.cap===v)x.cap=null;if(x.wk===v)x.wk=null;xiSync(k);break}
+    case 'xiup':{const k=el.dataset.k,x=XI[k],i=+v;if(i>0){[x.order[i-1],x.order[i]]=[x.order[i],x.order[i-1]];xiSync(k)}break}
+    case 'xicap':{const x=XI[el.dataset.k];x.cap=x.cap===v?null:v;xiSync(el.dataset.k);break}
+    case 'xiwk':{const x=XI[el.dataset.k];x.wk=x.wk===v?null:v;xiSync(el.dataset.k);break}
+    case 'fxnew':fxEdit='';render();break;
+    case 'fxedit':fxEdit=v;render();window.scrollTo(0,0);break;
+    case 'fxcancel':fxEdit=null;render();break;
+    case 'fxsave':{const d={date:$('#fx_date').value,time:$('#fx_time').value,team:$('#fx_team').value,venue:$('#fx_venue').value,opp:$('#fx_opp').value.trim(),overs:+$('#fx_overs').value||45,comp:$('#fx_comp').value.trim(),pc:$('#fx_pc').value.trim(),yt:$('#fx_yt').value.trim()};
+      if(!d.date){toast('Choose a date');break}if(d.pc&&!/^https:\/\/[^ ]*play-cricket\.com\//i.test(d.pc)){toast('The Play-Cricket link should be a play-cricket.com address');break}if(d.yt&&!/^https:\/\//.test(d.yt)){toast('The YouTube link should start with https://');break}
+      const old=v?FIX.find(f=>f.id===v):null;if(old&&old.matchId)d.matchId=old.matchId;
+      try{await db.doc('fixtures/'+(v||mid())).set(d);fxEdit=null;toast('Fixture saved');render()}catch(x){toast('Could not save')}break}
+    case 'fxdel':{const f=FIX.find(x=>x.id===v);if(!f)break;if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Delete?';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='✕'}},3000);break}try{await db.doc('fixtures/'+v).set(null);toast('Fixture deleted')}catch(x){toast('Could not delete')}break}
+    case 'fxpastebox':{const b=$('#fxpaste');if(b)b.style.display='';break}
+    case 'fxparse':{const r=fxParse($('#fx_text').value);if(!r.length){toast('No fixtures found. Each line needs a date and “Team v Team”.');break}fxPreview=r;render();break}
+    case 'fxpastecancel':fxPreview=null;render();break;
+    case 'fxpastesave':{let n=0;for(const f of fxPreview||[]){const dup=FIX.find(x=>x.date===f.date&&x.team===f.team);try{await db.doc('fixtures/'+(dup?dup.id:mid())).set(Object.assign({},f,dup&&dup.matchId?{matchId:dup.matchId}:{}));n++}catch(x){}}fxPreview=null;toast(n+' fixtures saved');render();break}
+    case 'fxstart':{const f=FIX.find(x=>x.id===v);if(f)fxStart(f);break}
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
@@ -1181,6 +1338,7 @@ function mkDb(rt){
   return{
     doc:p=>({set:o=>rt.ref(p).set(JSON.parse(JSON.stringify(o))),onSnapshot:(fn,err)=>{const r=rt.ref(p),cb=s=>fn(snap(s));r.on('value',cb,err||(()=>{}));return()=>r.off('value',cb)}}),
     matchesList:fn=>{const q=rt.ref('matches').orderByChild('created').limitToLast(30),cb=s=>{const a=[];s.forEach(c=>{a.push(c.val())});fn(a.reverse())};q.on('value',cb,()=>{});return()=>q.off('value',cb)},
+    list:(path,fn)=>{rt.ref(path).on('value',s=>{const a=[];s.forEach(c=>{const v=c.val();if(v)a.push(Object.assign({},v,{id:c.key}))});fn(a)},()=>{})},
     teams:fn=>{rt.ref('teams').on('value',s=>{const a=[];s.forEach(c=>{a.push(Object.assign({id:c.key},c.val()))});fn(a)},()=>{})}
   };
 }
@@ -1203,6 +1361,7 @@ function mkDb(rt){
     else if(view==='overlay')ovUpdate();
   },()=>{ready=true;render()});
   pcSub();
+  if(view!=='overlay')clubSub();
   if(needSounds())soundsSub();
   if(view!=='overlay'){
     subList();
