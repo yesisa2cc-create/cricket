@@ -267,7 +267,7 @@ function subList(){
   if(unsubList||!db)return;
   unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home'||view==='matches'||isPast())render()});
   db.teams(a=>{teams=a;
-    if(view==='new')for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML='<option value="">New team…</option>'+teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');sel.value=cur}}
+    refreshSquadSel();
   });
 }
 function onData(){if(['new','dls','sounds','club','fixtures'].includes(view))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
@@ -327,7 +327,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.9.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.9.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -349,6 +349,7 @@ const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 const fmtDate=s=>{try{return new Date(s+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return s}};
 function clubSub(){
   db.doc('club/main').onSnapshot(s=>{if(s.exists&&s.data()){const d=JSON.parse(JSON.stringify(s.data()));CLUB=Object.assign({teams:['1st XI','2nd XI'],members:[]},d);CLUB.members=Array.isArray(CLUB.members)?CLUB.members.filter(Boolean):Object.values(CLUB.members||{});CLUB.teams=Array.isArray(CLUB.teams)?CLUB.teams:Object.values(CLUB.teams||{})}
+    if(view==='new'){refreshSquadSel();['a','b'].forEach(k=>{if(XI[k])xiSync(k)})}
     if(view==='club'&&!(document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()},()=>{});
   db.list('fixtures',a=>{FIX=a.sort((x,y)=>(x.date+(x.time||'')).localeCompare(y.date+(y.time||'')));if(['fixtures','home'].includes(view)&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()});
 }
@@ -384,6 +385,7 @@ function xiPanel(k){
   const x=XI[k];if(!x)return '';
   const ti=CLUB.teams.indexOf(x.team);
   const pool=CLUB.members.slice().sort((a,b)=>{const ra=(a.team===String(ti)||a.team==='both')?0:1,rb=(b.team===String(ti)||b.team==='both')?0:1;return ra-rb||a.name.localeCompare(b.name)});
+  if(!CLUB.members.length)return `<p class="sm" style="margin:10px 0">No club members yet. Add them on the <a href="#club">Club page</a> first (paste works), then come back here.</p>`;
   const chosen=x.order.map(id=>CLUB.members.find(m=>m.id===id)).filter(Boolean);
   const pill=r=>`<span class="sm" style="font-weight:700;color:var(--mute)">${ROLE_SHORT[r]||''}</span>`;
   return `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>Playing XI (${chosen.length})</b><span class="sm mute">Tap names to add, in batting order</span></div>
@@ -473,9 +475,11 @@ function fxApplyPrefill(){
   NEWFIX=f.id;
 }
 let NEWFIX=null;
+function squadOpts(){return `<option value="">New team…</option><optgroup label="${esc(CLUB.name)} (club squad)">${CLUB.teams.map(t=>`<option value="club:${esc(t)}">${esc(CLUB.short)} ${esc(t)}</option>`).join('')}</optgroup><optgroup label="Saved squads">${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</optgroup>`}
+function refreshSquadSel(){if(view!=='new')return;for(const k of ['a','b']){const sel=$('#'+k+'saved');if(sel){const cur=sel.value;sel.innerHTML=squadOpts();sel.value=cur}}}
 function teamFields(k,label){
   return `<div class="card"><h3>${label}</h3>
-  <label for="${k}saved">Saved squad</label><select id="${k}saved" data-fill="${k}"><option value="">New team…</option>${CLUB.members.length?`<optgroup label="${esc(CLUB.name)} (club squad)">${CLUB.teams.map(t=>`<option value="club:${esc(t)}">${esc(CLUB.short)} ${esc(t)}</option>`).join('')}</optgroup>`:''}<optgroup label="Saved squads">${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</optgroup></select>
+  <label for="${k}saved">Saved squad</label><select id="${k}saved" data-fill="${k}">${squadOpts()}</select>
   <label for="${k}name">Team name</label><input id="${k}name" placeholder="e.g. MKCC Outlaws">
   <div class="grid2"><div><label for="${k}short">Short code (on overlay)</label><input id="${k}short" maxlength="5" placeholder="e.g. MKO"></div><div><label for="${k}col">Overlay colour</label><input id="${k}col" type="color" value="${k==='a'?'#0b3b2c':'#7a1020'}"></div></div>
   <div id="${k}xi"></div><label for="${k}pl">Players, one per line, in batting order</label><textarea id="${k}pl" placeholder="Leave blank to use Player 1–11"></textarea></div>`;
