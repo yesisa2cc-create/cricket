@@ -85,27 +85,29 @@ td.r,th.r{text-align:right;white-space:nowrap}
 /* ---------- overlay ---------- */
 body.ov{background:var(--ovbg,transparent);overflow:hidden;height:100vh}
 .ovwrap{position:fixed;inset:0;font-family:'Barlow Condensed',sans-serif;color:#fff}
-.bar{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;height:5.4vw;display:flex;border-radius:.6vw;overflow:hidden;box-shadow:0 .4vw 1.6vw rgba(0,0,0,.45);transition:transform .5s,opacity .5s}
-.bar.hide{transform:translateY(9vw);opacity:0}
-.bar>div{display:flex;align-items:center;padding:0 1.2vw}
-.b-team{background:var(--tc,#0b3b2c);gap:1vw;min-width:24vw}
-.b-team .s{font-size:2.2vw;font-weight:700;letter-spacing:.05em}
-.b-team .sc{font-size:3.6vw;font-weight:800}
-.b-team .ov{font-size:1.7vw;opacity:.85}
-.b-bat{background:#0f1714;flex:1.4;flex-direction:column;justify-content:center;align-items:stretch!important}
-.b-bat .p,.b-bowl .p{display:flex;justify-content:space-between;gap:1vw;font-size:1.85vw;line-height:1.15;font-weight:600}
+.bar{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;height:calc(5.4vw*var(--k,1));display:flex;border-radius:calc(.6vw*var(--k,1));overflow:hidden;box-shadow:0 calc(.4vw*var(--k,1)) calc(1.6vw*var(--k,1)) rgba(0,0,0,.45);transition:transform .5s,opacity .5s}
+.bar.hide{transform:translateY(calc(9vw*var(--k,1)));opacity:0}
+.bar>div{display:flex;align-items:center;padding:0 calc(1.2vw*var(--k,1))}
+.b-team{background:var(--tc,#0b3b2c);gap:calc(1vw*var(--k,1));flex-shrink:0}
+.b-team .s{font-size:calc(2.2vw*var(--k,1));font-weight:700;letter-spacing:.05em}
+.b-team .sc{font-size:calc(3.6vw*var(--k,1));font-weight:800}
+.b-team .ov{font-size:calc(1.7vw*var(--k,1));opacity:.85}
+.b-bat{background:#0f1714;flex:1.25;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
+.b-bat .p,.b-bowl .p{display:flex;justify-content:space-between;gap:calc(1vw*var(--k,1));font-size:calc(1.85vw*var(--k,1));line-height:1.15;font-weight:600}
 .b-bat .p b,.b-bowl .p b{font-weight:800}
-.b-bat .p i{font-style:normal;opacity:.7;font-size:1.5vw}
-.b-bat .p.st span::after{content:' *';color:var(--gold)}
-.b-bowl{background:#1b2621;flex:1.2;flex-direction:column;justify-content:center;align-items:stretch!important}
-.b-dots{display:flex;gap:.35vw;margin-top:.25vw}
-.b-dots span{min-width:1.9vw;height:1.9vw;border-radius:1vw;background:#33433b;display:grid;place-items:center;font-size:1.2vw;font-weight:700;padding:0 .3vw}
+.b-bat .p>span:first-child,.b-bowl .p>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.b-bat .p>span:last-child,.b-bowl .p>span:last-child{flex-shrink:0;white-space:nowrap}
+.b-bat .p i{font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))}
+.b-bat .p.st span:first-child::after{content:' *';color:var(--gold)}
+.b-bowl{background:#1b2621;flex:1.45;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
+.b-dots{display:flex;gap:calc(.35vw*var(--k,1));margin-top:calc(.25vw*var(--k,1))}
+.b-dots span{min-width:calc(1.9vw*var(--k,1));height:calc(1.9vw*var(--k,1));border-radius:calc(1vw*var(--k,1));background:#33433b;display:grid;place-items:center;font-size:calc(1.2vw*var(--k,1));font-weight:700;padding:0 calc(.3vw*var(--k,1))}
 .b-dots .c4{background:var(--g2)}.b-dots .c6{background:#2e86de}.b-dots .cW{background:var(--red)}.b-dots .cx{background:var(--gold);color:#111}
-.b-info{background:#fff;color:#0b3b2c;min-width:17vw;flex-direction:column;justify-content:center;align-items:flex-start!important;font-size:1.7vw;font-weight:700;line-height:1.15}
-.b-info .k{font-size:1.25vw;color:#5a6a62;font-weight:600}
-.b-info .fhb{background:var(--gold);color:#111;padding:0 .6vw;border-radius:.3vw}
-.title{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;background:#0b3b2c;border-radius:.6vw;padding:1.4vw 2vw;box-shadow:0 .4vw 1.6vw rgba(0,0,0,.45)}
-.title h2{font-size:3.4vw;margin:0}.title p{margin:.2vw 0 0;font-size:1.9vw;font-family:'Barlow Condensed';opacity:.9}
+.b-info{background:#fff;color:#0b3b2c;flex-shrink:0;max-width:calc(16vw*var(--k,1));flex-direction:column;justify-content:center;align-items:flex-start!important;font-size:calc(1.7vw*var(--k,1));font-weight:700;line-height:1.15}
+.b-info .k{font-size:calc(1.25vw*var(--k,1));color:#5a6a62;font-weight:600}
+.b-info .fhb{background:var(--gold);color:#111;padding:0 calc(.6vw*var(--k,1));border-radius:calc(.3vw*var(--k,1))}
+.title{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;background:#0b3b2c;border-radius:calc(.6vw*var(--k,1));padding:calc(1.4vw*var(--k,1)) calc(2vw*var(--k,1));box-shadow:0 calc(.4vw*var(--k,1)) calc(1.6vw*var(--k,1)) rgba(0,0,0,.45)}
+.title h2{font-size:calc(3.4vw*var(--k,1));margin:0}.title p{margin:calc(.2vw*var(--k,1)) 0 0;font-size:calc(1.9vw*var(--k,1));font-family:'Barlow Condensed';opacity:.9}
 .pop{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .35s cubic-bezier(.2,1.4,.4,1),opacity .3s;text-align:center;pointer-events:none}
 .pop.show{transform:translate(-50%,-50%) scale(1);opacity:1}
 .pop .w{font-size:13vw;font-weight:800;line-height:.9;padding:1vw 4vw;border-radius:1vw;letter-spacing:.02em;text-shadow:0 .3vw 0 rgba(0,0,0,.25);box-shadow:0 .6vw 2.4vw rgba(0,0,0,.5)}
@@ -331,7 +333,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.9.4 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.9.5 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -705,14 +707,14 @@ function pcBar(bar,ttl){
   const m=match,ti=m?m.teams.findIndex(t=>t.name.toLowerCase().split(' ')[0]===String(ci.team).toLowerCase().split(' ')[0]):-1;
   const short=ti>=0?m.teams[ti].short:String(ci.team).slice(0,3).toUpperCase(),col=ti>=0?m.teams[ti].col:'#0b3b2c';
   const bats=(d.batters||[]).filter(b=>!b.out).slice(-2),bw=d.bowler;
-  const p=b=>b?`<div class="p ${b.strike?'st':''}"><span>${esc(b.name)}</span><span><b>${b.r??''}</b> <i>${b.b!=null?'('+b.b+')':''}</i></span></div>`:`<div class="p"><span style="opacity:.5">—</span></div>`;
+  const p=b=>b?`<div class="p ${b.strike?'st':''}"><span>${esc(sn(b.name))}</span><span><b>${b.r??''}</b> <i>${b.b!=null?'('+b.b+')':''}</i></span></div>`:`<div class="p"><span style="opacity:.5">—</span></div>`;
   let info=`<span class="k">RUN RATE</span><span>${ballsOf(ci.overs)?(ci.runs*6/ballsOf(ci.overs)).toFixed(2):'0.00'}</span>`;
   if(d.result)info=`<span>${esc(d.result)}</span>`;
   else if(d.cur>0&&d.inns[0]){const tgt=d.inns[0].runs+1;info=`<span class="k">TARGET ${tgt}</span><span>Need ${Math.max(0,tgt-ci.runs)}</span>`}
   bar.style.setProperty('--tc',col);
   bar.innerHTML=`<div class="b-team"><span class="s">${esc(short)}</span><span class="sc">${ci.runs}-${ci.wkts}</span><span class="ov">${esc(ci.overs||'0')} ov</span></div>
   ${bats.length||bw?`<div class="b-bat">${p(bats[0])}${p(bats[1])}</div>
-  <div class="b-bowl"><div class="p"><span>${bw?esc(bw.name):''}</span><span><b>${bw?(bw.w??'')+'-'+(bw.r??''):''}</b> ${bw&&bw.o!=null?'<i style="font-style:normal;opacity:.7;font-size:1.5vw">'+esc(bw.o)+'</i>':''}</span></div><div class="sm" style="font-size:1.1vw;opacity:.6">via Play-Cricket</div></div>`:`<div class="b-bat" style="flex:2.6"><div class="p"><span>${esc(ci.team)}</span><span style="opacity:.7">Live score via Play-Cricket</span></div></div>`}
+  <div class="b-bowl"><div class="p"><span>${bw?esc(sn(bw.name)):''}</span><span><b>${bw?(bw.w??'')+'-'+(bw.r??''):''}</b> ${bw&&bw.o!=null?'<i style="font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))">'+esc(bw.o)+'</i>':''}</span></div><div class="sm" style="font-size:calc(1.1vw*var(--k,1));opacity:.6">via Play-Cricket</div></div>`:`<div class="b-bat" style="flex:2.6"><div class="p"><span>${esc(ci.team)}</span><span style="opacity:.7">Live score via Play-Cricket</span></div></div>`}
   <div class="b-info">${info}</div>`;
   bar.classList.remove('hide');return true;
 }
@@ -832,19 +834,21 @@ function rHl(){
 /* ---------- overlay ---------- */
 let ovBuilt=false,seen=-1,boardUntil=0,ovOn=false,popT=null,boardT=null;
 const QP=new URLSearchParams(location.search);
-const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1',chat:QP.get('chat')==='1',vA:QP.get('vA')||'',vB:QP.get('vB')||'',crowd:QP.get('crowd')==='1',cvol:+(QP.get('cvol')||'0.6'),rec:QP.get('rec')==='1'};
-const stCfg={bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false,chat:false,vA:'',vB:'',crowd:false,crowdOv:false,cvol:.6,rec:false};
+const ovCfg={bg:QP.get('bg')||'transparent',voice:QP.get('voice')==='1',mode:QP.get('mode')||'R',fu:QP.get('fu')!=='0',overs:QP.get('overs')==='1',chat:QP.get('chat')==='1',vA:QP.get('vA')||'',vB:QP.get('vB')||'',crowd:QP.get('crowd')==='1',cvol:+(QP.get('cvol')||'0.6'),rec:QP.get('rec')==='1',sz:Math.max(.8,Math.min(1.8,+(QP.get('sz')||'1')||1))};
+const stCfg={sz:1.3,bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:false,chat:false,vA:'',vB:'',crowd:false,crowdOv:false,cvol:.6,rec:false};
 try{Object.assign(stCfg,JSON.parse(localStorage.getItem('stcfg')||'{}'))}catch(e){}
 const saveSt=()=>{try{localStorage.setItem('stcfg',JSON.stringify(stCfg))}catch(e){}};
+const sn=n=>{n=String(n||'').trim();if(n.length<=14)return n;const w=n.split(/\s+/);return w.length>1?w.slice(0,-1).map(x=>x[0].toUpperCase()).join(' ')+' '+w.at(-1):n};
 const OVQ=new URLSearchParams(location.search).get('ov')==='1';
 function ovLink(){
-  const q=new URLSearchParams({ov:'1',bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
+  const q=new URLSearchParams({ov:'1',sz:String(stCfg.sz),bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
 function ovBuild(){
   if(ovBuilt){ovUpdate();return}
   ovBuilt=true;ovOn=true;
   if(ovCfg.crowd){crowdInit(ovCfg.cvol);addEventListener('pointerdown',()=>crowdInit(ovCfg.cvol),{once:true})}
+  document.body.style.setProperty('--k',String(ovCfg.sz));
   document.body.style.setProperty('--ovbg',ovCfg.bg==='green'?'#00b140':ovCfg.bg==='magenta'?'#ff00ff':'transparent');
   document.documentElement.style.background='transparent';
   app.innerHTML=`<div class="ovwrap" id="ovw"><div id="ovtitle"></div><div class="bar hide" id="bar"></div><div class="pop" id="pop"></div><div class="board" id="board"></div></div>`;
@@ -882,6 +886,7 @@ function rStream(){
   <p class="sm"><b>Android:</b> Settings → search “Text-to-speech” → Google engine → Install voice data → English (Australia) and English (India); choose a male voice for each.</p>
   <p class="sm"><b>Windows laptop:</b> open the app in <b>Microsoft Edge</b>. Its online “Natural” voices (William for Australia, Prabhat for India) are the most human-sounding free voices.</p></details></div>
   <div class="card"><h2>Overlay link</h2>
+  <label for="st_sz">Score ribbon size</label><select id="st_sz" data-st="1"><option value="1">Normal</option><option value="1.15">Medium</option><option value="1.3">Large</option><option value="1.5">Extra large</option></select>
   <label for="st_bg">Background</label><select id="st_bg" data-st="1"><option value="transparent">Transparent (PRISM, OBS Browser Source)</option><option value="green">Green screen (chroma key)</option></select>
   <label for="st_link">Paste this into PRISM or OBS</label><textarea id="st_link" readonly style="min-height:90px;font-size:14px">${esc(ovLink())}</textarea>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="stcopy">Copy link</button><a class="btn" href="${esc(ovLink())}" target="_blank" rel="noopener">Preview</a></div>
@@ -894,7 +899,7 @@ function rStream(){
   <p class="sm"><b>3.</b> Score on your other phone or iPad. The overlay updates within a second or two.</p>
   <p class="sm"><b>4.</b> Go live, then tap <b>Stream is live now</b> on the Score screen.</p>
   <p class="sm mute">Laptop instead: OBS → Sources → Browser → paste the link, width 1920, height 1080, tick “Control audio via OBS”.</p></div></div>`;
-  $('#st_mode').value=stCfg.mode;$('#st_bg').value=stCfg.bg;
+  $('#st_mode').value=stCfg.mode;$('#st_bg').value=stCfg.bg;$('#st_sz').value=String(stCfg.sz);
 }
 function rLogin(){
   app.innerHTML=`<div class="top"><div class="band"><h1 style="color:#fff">Club Cricket Scorer</h1><p style="color:#cfe3d8;margin:0">Sign in to score. The overlay link works without signing in.</p></div></div>
@@ -911,7 +916,7 @@ function ovBar(){
   if(!started){bar.classList.add('hide');const tw=m.toss;ttl.innerHTML=`<div class="title"><h2>${esc(m.teams[0].name)} v ${esc(m.teams[1].name)}</h2><p>${esc(m.title||'')}${m.title?' · ':''}${esc(m.teams[tw.w].name)} won the toss and chose to ${tw.el} · ${m.overs} overs</p></div>`;return}
   ttl.innerHTML='';
   const bt=p=>I.bt[p]||{r:0,b:0},bo=I.bo!=null?I.bo:I.lastBo,bw=bo!=null?I.bw[bo]:null;
-  const p=(q,st)=>q==null?`<div class="p"><span style="opacity:.5">—</span></div>`:`<div class="p ${st?'st':''}"><span>${esc(nm(I.bat,q))}</span><span><b>${bt(q).r}</b> <i>(${bt(q).b})</i></span></div>`;
+  const p=(q,st)=>q==null?`<div class="p"><span style="opacity:.5">—</span></div>`:`<div class="p ${st?'st':''}"><span>${esc(sn(nm(I.bat,q)))}</span><span><b>${bt(q).r}</b> <i>(${bt(q).b})</i></span></div>`;
   const balls=I.over.length?I.over:I.prevOver;
   const cls=s=>/W/.test(s)?'cW':s==='4'?'c4':s==='6'?'c6':/wd|nb|b|lb/.test(s)?'cx':'';
   let info;
@@ -922,7 +927,7 @@ function ovBar(){
   bar.style.setProperty('--tc',m.teams[I.bat].col||'#0b3b2c');
   bar.innerHTML=`<div class="b-team"><span class="s">${esc(m.teams[I.bat].short)}</span><span class="sc">${I.runs}-${I.w}</span><span class="ov">${ovs(I.lb)} ov</span></div>
   <div class="b-bat">${p(I.st,true)}${p(I.ns,false)}</div>
-  <div class="b-bowl"><div class="p"><span>${bo!=null?esc(nm(I.fld,bo)):''}</span><span><b>${bw?bw.w+'-'+bw.r:''}</b> ${bw?'<i style="font-style:normal;opacity:.7;font-size:1.5vw">'+ovs(bw.b)+'</i>':''}</span></div><div class="b-dots">${balls.map(s=>`<span class="${cls(s)}">${esc(s==='•'?'·':s)}</span>`).join('')}</div></div>
+  <div class="b-bowl"><div class="p"><span>${bo!=null?esc(sn(nm(I.fld,bo))):''}</span><span><b>${bw?bw.w+'-'+bw.r:''}</b> ${bw?'<i style="font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))">'+ovs(bw.b)+'</i>':''}</span></div><div class="b-dots">${balls.map(s=>`<span class="${cls(s)}">${esc(s==='•'?'·':s)}</span>`).join('')}</div></div>
   <div class="b-info">${info}</div>`;
   bar.classList.remove('hide');
 }
@@ -1246,7 +1251,7 @@ document.addEventListener('change',e=>{
   if(t.id==='hlleadpc'){const v=Math.max(0,Math.min(300,parseInt(t.value,10)||0));hlLeadPc=v;try{localStorage.setItem('hlleadpc',String(v))}catch(x){}render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
-    if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;
+    if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;if(t.id==='st_sz')stCfg.sz=+t.value;
     if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_rec')stCfg.rec=t.checked;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
     saveSt();if(needSounds())soundsSub();const L=$('#st_link');if(L)L.value=ovLink();
   }
