@@ -266,9 +266,13 @@ function subMatch(id){
 function subList(){
   if(unsubList||!db)return;
   unsubList=db.matchesList(a=>{matches=a.map(norm);if(view==='home'||view==='matches'||isPast())render()});
-  db.teams(a=>{teams=a;
-    refreshSquadSel();
-  });
+}
+let privOn=false;
+function privSub(){// needs sign-in: squads, club members, relay address
+  if(privOn||!db||!user||view==='overlay')return;privOn=true;
+  db.teams(a=>{teams=a;refreshSquadSel()});
+  clubSub();
+  db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{});
 }
 function onData(){if(['new','dls','sounds','club','fixtures'].includes(view))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
@@ -327,7 +331,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.9.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.9.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -631,7 +635,7 @@ let DEV='';try{DEV=localStorage.getItem('devid')||'';if(!DEV){DEV=Math.random().
 function pcMaybe(){if(view!=='overlay'&&user&&pcOn()&&live.pcPoller===DEV)pcStart();else pcStop()}
 function pcSub(){db.doc('live/pc').onSnapshot(s=>{const d=s.exists?s.data():null;PC.data=d&&d.d||null;PC.at=d&&d.at||0;PC.err=d&&d.err||'';PC.ev=d&&Array.isArray(d.ev)?d.ev:[];
   if(view==='overlay')pcOverlayEvents();else if(view==='score'&&!sheet&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))render()},()=>{});
-  db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{})}
+}
 const ballsOf=o=>{const [a,b]=String(o||'0').split('.');return (+a||0)*6+(+b||0)};
 function pcInfer(prev,next){
   // compare two snapshots of the same innings and list the new 4s, 6s and wickets
@@ -1365,7 +1369,7 @@ function mkDb(rt){
   firebase.initializeApp(cfg);
   db=mkDb(firebase.database());
   const timer=setTimeout(()=>{if(!ready){ready=true;render()}},10000);
-  if(view!=='overlay')firebase.auth().onAuthStateChanged(u=>{user=u;authReady=true;pcMaybe();render()});else authReady=true;
+  if(view!=='overlay')firebase.auth().onAuthStateChanged(u=>{user=u;authReady=true;privSub();pcMaybe();render()});else authReady=true;
   db.doc('live/current').onSnapshot(s=>{
     clearTimeout(timer);
     live=s.exists?JSON.parse(JSON.stringify(s.data()||{})):{};
@@ -1377,7 +1381,6 @@ function mkDb(rt){
     else if(view==='overlay')ovUpdate();
   },()=>{ready=true;render()});
   pcSub();
-  if(view!=='overlay')clubSub();
   if(needSounds())soundsSub();
   if(view!=='overlay'){
     subList();
