@@ -84,6 +84,16 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .list .item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 /* ---------- overlay ---------- */
 body.ov{background:var(--ovbg,transparent);overflow:hidden;height:100vh}
+.spl{position:absolute;top:2.2vw;height:calc(5.2vw*var(--k,1));max-width:18vw;object-fit:contain;filter:drop-shadow(0 .3vw .8vw rgba(0,0,0,.45));z-index:3}
+.spl.tl{left:2.2vw}.spl.tr{right:2.2vw}
+.sban{position:absolute;left:0;right:0;bottom:calc(3.4vw + 5.4vw*var(--k,1));display:flex;align-items:flex-end;justify-content:center;pointer-events:none;z-index:4;transform:translateX(110%);opacity:0}
+.sban.go{animation:sbfly 16s cubic-bezier(.2,.8,.2,1) forwards}
+.sban>*{flex:none}
+.sban{gap:0}.sban img{height:calc(4vw*var(--k,1));background:#fff;border-radius:.6vw 0 0 .6vw;padding:.4vw .8vw}
+.sban span{background:var(--sc,#0b3b2c);color:#fff;font-weight:800;font-size:calc(2vw*var(--k,1));padding:0 2vw;display:flex;align-items:center;min-height:calc(4.8vw*var(--k,1));border-radius:0 .6vw .6vw 0;box-shadow:0 .6vw 2vw rgba(0,0,0,.45);max-width:74vw;line-height:1.2;padding-top:.6vw;padding-bottom:.6vw}
+.sban img+span{border-radius:0 .6vw .6vw 0}.sban span:only-child{border-radius:.6vw}
+.sban:has(img) img{height:calc(4.8vw*var(--k,1));box-sizing:border-box}
+@keyframes sbfly{0%{transform:translateX(110%);opacity:1}8%{transform:translateX(0);opacity:1}92%{transform:translateX(0);opacity:1}100%{transform:translateX(-110%);opacity:1}}
 .ovwrap{position:fixed;inset:0;font-family:'Barlow Condensed',sans-serif;color:#fff}
 .bar{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;height:calc(5.4vw*var(--k,1));display:flex;border-radius:calc(.6vw*var(--k,1));overflow:hidden;box-shadow:0 calc(.4vw*var(--k,1)) calc(1.6vw*var(--k,1)) rgba(0,0,0,.45);transition:transform .5s,opacity .5s}
 .bar.hide{transform:translateY(calc(9vw*var(--k,1)));opacity:0}
@@ -276,7 +286,7 @@ function privSub(){// needs sign-in: squads, club members, relay address
   clubSub();
   db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{});
 }
-function onData(){if(['new','dls','sounds','club','fixtures','nets'].includes(view)||view.startsWith('netsum-'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
+function onData(){if(['new','dls','sounds','club','fixtures','nets','sponsors'].includes(view)||view.startsWith('netsum-'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
 /* ---------- views ---------- */
 function nav(){
@@ -291,7 +301,7 @@ function render(){
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
   if(view.startsWith('netsum-')){rNetSum(view.slice(7));return}
-  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets}[view]||rHome)();
+  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets,sponsors:rSponsors}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
 const isPast=()=>view.startsWith('past-');
@@ -333,8 +343,8 @@ function rHome(){
       ${inPlay?`<div class="big" style="font-size:40px;color:var(--g2)">${esc(m.teams[S.cur.bat].short||tn(S.cur.bat))} ${S.cur.runs}-${S.cur.w} <small style="color:var(--mute)">${ovs(S.cur.lb)} ov</small></div>`:''}
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
-    <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.11 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
+    <p class="sm mute">Version 1.12.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -908,6 +918,71 @@ function ovLink(){
   const q=new URLSearchParams({ov:'1',sz:String(stCfg.sz),bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
+/* ---------- Sponsors: corner logos + offer banners ---------- */
+let sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
+const svgURL=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+const SPON_DEMO=[
+ {id:'demo-boss',name:'Boss Pizza',pos:'tl',show:true,banner:true,every:30,col:'#c0392b',offer:'🍕 Boss Pizza · 2 large pizzas for £20 on match days · Order now',
+  logo:svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect x="2" y="2" width="236" height="116" rx="20" fill="#111" stroke="#e74c3c" stroke-width="4"/><path d="M28 34 L78 34 L53 90 Z" fill="#f1c40f" stroke="#e67e22" stroke-width="4" stroke-linejoin="round"/><circle cx="46" cy="46" r="5" fill="#c0392b"/><circle cx="60" cy="44" r="5" fill="#c0392b"/><circle cx="54" cy="62" r="5" fill="#c0392b"/><text x="92" y="66" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="42" textLength="130" lengthAdjust="spacingAndGlyphs" fill="#fff">BOSS</text><text x="94" y="94" font-family="Arial,sans-serif" font-weight="700" font-size="22" letter-spacing="6" fill="#e74c3c">PIZZA</text></svg>`)},
+ {id:'demo-amigos',name:'Amigos',pos:'tr',show:true,banner:true,every:30,col:'#e67e22',offer:'🍔 Amigos · Smash burger + fries £8.99 · Show this stream for 10% off',
+  logo:svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect x="2" y="2" width="236" height="116" rx="20" fill="#fff7e6" stroke="#e67e22" stroke-width="4"/><path d="M24 58 Q54 22 84 58 Z" fill="#e67e22"/><rect x="24" y="62" width="60" height="8" rx="4" fill="#27ae60"/><rect x="24" y="72" width="60" height="9" rx="4" fill="#6e2c00"/><path d="M24 84 H84 Q84 96 54 96 Q24 96 24 84 Z" fill="#e67e22"/><text x="96" y="72" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="30" textLength="128" lengthAdjust="spacingAndGlyphs" fill="#c0392b">AMIGOS</text><text x="98" y="98" font-family="Arial,sans-serif" font-weight="700" font-size="16" letter-spacing="4" fill="#6e2c00">BURGERS</text></svg>`)}
+];
+function sponNorm(d){d=d||{};const L=Array.isArray(d.list)?d.list.filter(Boolean):Object.values(d.list||{});return Object.assign({},d,{list:L})}
+function sponSub(){if(sponSubbed||!db)return;sponSubbed=true;
+  db.doc('sponsors/main').onSnapshot(s=>{sponLoaded=true;SPON=sponNorm(s.exists?JSON.parse(JSON.stringify(s.data()||{})):{});
+    if(view==='overlay')sponRender();else if(view==='sponsors'&&!(document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()},()=>{});}
+async function sponSave(){if(!sponLoaded){toast('Still loading sponsors, try again in a moment');return}try{await db.doc('sponsors/main').set(JSON.parse(JSON.stringify(SPON)))}catch(e){toast(/PERMISSION/i.test(String(e&&(e.code||e.message)))?'Only signed-in scorers can change sponsors (check the "sponsors" rule).':'Could not save')}}
+function shrinkImg(file,maxW,maxH){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{
+  const k=Math.min(1,maxW/im.width,maxH/im.height),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);let u=c.toDataURL('image/webp',.85);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/png');res(u)};im.src=fr.result};fr.readAsDataURL(file)})}
+/* overlay side */
+function sponRender(){
+  const w=$('#ovw');if(!w)return;
+  let box=$('#spon');if(!box){box=document.createElement('div');box.id='spon';w.append(box)}
+  box.innerHTML=SPON.list.filter(s=>s.show&&s.logo).map(s=>`<img class="spl ${s.pos==='tr'?'tr':'tl'}" src="${esc(s.logo)}" alt="${esc(s.name)}">`).join('');
+  if(!$('#sban')){const b=document.createElement('div');b.id='sban';b.className='sban';w.append(b)}
+  const n=SPON.now;if(n&&n.at&&n.at!==sponNowSeen){const fresh=Date.now()-n.at<90000;sponNowSeen=n.at;if(fresh){const s=SPON.list.find(x=>x.id===n.id);if(s&&!sponQ.includes(s.id))sponQ.unshift(s.id);sponPump()}}
+}
+function sponTick(){
+  if(view!=='overlay')return;
+  const now=Date.now(),B=SPON.list.filter(s=>s.banner&&s.offer);
+  B.forEach((s,i)=>{const ev=Math.max(5,+s.every||30)*60000,off=Math.min(ev/2,120000)+i*(ev/Math.max(1,B.length));
+    const last=sponLast[s.id]||0,due=last?last+ev:sponT0+off;if(now>=due&&!sponQ.includes(s.id))sponQ.push(s.id)});
+  sponPump();
+}
+function sponPump(){
+  if(sponBusy||!sponQ.length)return;
+  const pop=$('#pop'),bd=$('#board');
+  if((pop&&pop.classList.contains('show'))||(bd&&bd.classList.contains('show'))){setTimeout(sponPump,4000);return}
+  const sid=sponQ.shift(),s=SPON.list.find(x=>x.id===sid);if(!s){sponPump();return}
+  const b=$('#sban');if(!b)return;
+  sponBusy=true;sponLast[s.id]=Date.now();
+  b.style.setProperty('--sc',s.col||'#0b3b2c');
+  b.innerHTML=`${s.logo?`<img src="${esc(s.logo)}" alt="">`:''}<span>${esc(s.offer)}</span>`;
+  b.classList.remove('go');void b.offsetWidth;b.classList.add('go');
+  setTimeout(()=>{b.classList.remove('go');sponBusy=false;setTimeout(sponPump,1500)},16000);
+}
+setInterval(sponTick,10000);
+/* sponsors page */
+function rSponsors(){
+  if(!sponLoaded){app.innerHTML=head('<h1 style="color:#fff">Sponsors</h1>')+'<div class="band"><p class="mute">Loading…</p></div>';return}
+  const L=SPON.list;
+  app.innerHTML=head(`<h1 style="color:#fff">Sponsors</h1><p style="color:#cfe3d8;margin:0">Logos sit in the top corners of the stream; offers fly across as a banner.</p>`)+`<div class="band">
+  ${L.map((s,i)=>`<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(s.name||'Sponsor')}</h2><button data-a="spdel" data-v="${i}">Remove</button></div>
+   <div class="row" style="align-items:center;gap:14px;margin-top:10px">${s.logo?`<img src="${esc(s.logo)}" alt="" style="height:64px;max-width:180px;object-fit:contain;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px;padding:4px">`:'<span class="mute">No logo yet</span>'}
+    <label class="btn" style="cursor:pointer">Upload logo (PNG best)<input type="file" accept="image/*" data-splogo="${i}" style="display:none"></label></div>
+   <div class="grid2"><div><label for="sp_name${i}">Name</label><input id="sp_name${i}" data-sp="name" data-i="${i}" value="${esc(s.name||'')}"></div>
+    <div class="grid2"><div><label for="sp_pos${i}">Logo position</label><select id="sp_pos${i}" data-sp="pos" data-i="${i}"><option value="tl" ${s.pos!=='tr'?'selected':''}>Top left</option><option value="tr" ${s.pos==='tr'?'selected':''}>Top right</option></select></div>
+    <div><label for="sp_col${i}">Banner colour</label><input id="sp_col${i}" type="color" data-sp="col" data-i="${i}" value="${esc(s.col||'#0b3b2c')}"></div></div></div>
+   <label style="display:flex;gap:10px;align-items:center;font-weight:500;margin-top:10px"><input type="checkbox" data-sp="show" data-i="${i}" ${s.show?'checked':''} style="width:22px;min-height:22px"> Show logo on stream</label>
+   <label for="sp_offer${i}">Offer banner text</label><input id="sp_offer${i}" data-sp="offer" data-i="${i}" maxlength="110" value="${esc(s.offer||'')}" placeholder="e.g. 2 pizzas for £20 on match days">
+   <div class="row" style="align-items:center;margin-top:10px"><label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0"><input type="checkbox" data-sp="banner" data-i="${i}" ${s.banner?'checked':''} style="width:22px;min-height:22px"> Banner every</label>
+    <select data-sp="every" data-i="${i}" style="width:auto">${[10,15,20,30,45,60].map(m=>`<option value="${m}" ${+s.every===m?'selected':''}>${m} min</option>`).join('')}</select>
+    <button class="pri" data-a="spnow" data-v="${esc(s.id)}">Show banner now</button></div></div>`).join('')||'<p class="mute">No sponsors yet.</p>'}
+  <div class="row"><button class="pri" data-a="spadd">+ Add sponsor</button>${L.length?'':'<button data-a="spdemo">Add test sponsors (Boss Pizza, Amigos)</button>'}</div>
+  <p class="sm mute">Banners never appear on top of a FOUR, SIX or OUT pop-up or the scorecard; they wait a few seconds. With two banners on, they take turns. Changes show on the stream straight away, with no need to touch PRISM. If sponsors pay you, tick “Video contains paid promotion” in the YouTube stream settings.</p></div>`;
+}
+
 function ovBuild(){
   if(ovBuilt){ovUpdate();return}
   ovBuilt=true;ovOn=true;
@@ -917,11 +992,12 @@ function ovBuild(){
   document.documentElement.style.background='transparent';
   app.innerHTML=`<div class="ovwrap" id="ovw"><div id="ovtitle"></div><div class="bar hide" id="bar"></div><div class="pop" id="pop"></div><div class="board" id="board"></div></div>`;
   seen=S?S.feed.length:-1;
+  sponRender();
   ovUpdate();
 }
 function rStream(){
   const ck=(id,on,t)=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="${id}" data-st="1" type="checkbox" ${on?'checked':''} style="width:22px;min-height:22px;flex:none"><span>${t}</span></label>`;
-  app.innerHTML=head(`<h1 style="color:#fff">Stream setup</h1>`)+`<div class="band"><div class="grid2">
+  app.innerHTML=head(`<h1 style="color:#fff">Stream setup</h1><p style="margin:0"><a href="#sponsors" style="color:#cfe3d8">Sponsors: logos and offer banners →</a></p>`)+`<div class="band"><div class="grid2">
   <div class="card"><h2>Commentary</h2>
   <label for="st_mode">Commentators</label><select id="st_mode" data-st="1"><option value="R">Both, at random (two-person box)</option><option value="A">Australian commentator only</option><option value="B">Indian commentator only</option></select>
   ${ck('st_fu',stCfg.fu,'Second commentator adds a quick reaction after big moments')}
@@ -1469,6 +1545,8 @@ document.addEventListener('change',e=>{
   if(t.dataset.cm){const m=CLUB.members[+t.dataset.i];if(m){const k=t.dataset.cm,v=t.value.trim();if(k==='name'&&!v){t.value=m.name}else{m[k]=v;clubSave()}}}
   if(t.dataset.lead){const [ti,r]=t.dataset.lead.split(':');CLUB.lead=CLUB.lead||{};CLUB.lead[ti]=Object.assign({},CLUB.lead[ti]);CLUB.lead[ti][r]=t.value||null;
     if(t.value){const o=r==='c'?'vc':'c';if(CLUB.lead[ti][o]===t.value)CLUB.lead[ti][o]=null}clubSave();render()}
+  if(t.dataset.sp){const s=SPON.list[+t.dataset.i];if(s){const k=t.dataset.sp;s[k]=t.type==='checkbox'?t.checked:k==='every'?+t.value:t.value;if(k==='banner'&&t.checked)sponLast[s.id]=0;sponSave();if(k==='pos'||k==='show')render()}}
+  if(t.dataset.splogo!=null&&t.files&&t.files[0]){const s=SPON.list[+t.dataset.splogo];shrinkImg(t.files[0],480,200).then(u=>{if(u.length>400000){toast('That image is too big even after shrinking');return}s.logo=u;sponSave().then(render);toast('Logo uploaded')},()=>toast('Could not read that image'))}
   if(t.id==='hl_src'){hlSrc=t.value;hlF={tm:'',bt:'',bw:'',ty:''};render()}
   if(t.id==='hla_bt'){hlA.bt=t.value;hlA.ms=[];render()}if(t.id==='hla_bw'){hlA.bw=t.value;hlA.ms=[];render()}if(t.dataset.hlm){const id=t.dataset.hlm;hlA.ms=t.checked?[...new Set([...hlA.ms,id])]:hlA.ms.filter(x=>x!==id);render()}
   if(t.id==='hl_yt'){const m=(hlSrc&&hlSrc!=='all')?hlMatches().find(x=>x.id===hlSrc):match;const u=t.value.trim();
@@ -1572,6 +1650,10 @@ document.addEventListener('click',async e=>{
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
+    case 'spadd':SPON.list.push({id:mid(),name:'New sponsor',pos:SPON.list.some(s=>s.pos==='tl')?'tr':'tl',show:true,banner:false,every:30,col:'#0b3b2c',offer:''});await sponSave();render();break;
+    case 'spdemo':SPON.list=JSON.parse(JSON.stringify(SPON_DEMO));await sponSave();render();toast('Test sponsors added');break;
+    case 'spdel':{if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='Remove'}},3000);break}SPON.list.splice(+v,1);await sponSave();render();break}
+    case 'spnow':SPON.now={id:v,at:Date.now()};await sponSave();toast('Banner sent to the stream');break;
     case 'hlaty':hlA.ty=v;render();break;
     case 'hlaclear':hlA={bt:'',bw:'',ty:'',ms:[]};render();break;
     case 'hlams':hlA.ms=[];render();break;
@@ -1630,6 +1712,7 @@ function mkDb(rt){
     else if(view==='overlay')ovUpdate();
   },()=>{ready=true;render()});
   pcSub();
+  sponSub();
   if(needSounds())soundsSub();
   if(view!=='overlay'){
     subList();
