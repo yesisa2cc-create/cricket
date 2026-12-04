@@ -169,7 +169,7 @@ const OUTNB=['run out','retired hurt','retired out'];
 /* ---------- scoring engine: replays the event log ---------- */
 function compute(m){
   const S={inn:[],feed:[],target:null,result:'',done:false,cur:null};
-  const wl=t=>Math.max(1,(m.teams[t].players.length||11)-1);
+  const wl=t=>Math.max(1,Math.min(10,(m.teams[t].players.length||11)-1));
   let I=null;
   const mk=bat=>{I={bat,fld:1-bat,runs:0,w:0,lb:0,ex:{wd:0,nb:0,b:0,lb:0},bt:{},bw:{},bo_ord:[],ba_ord:[],st:null,ns:null,bo:null,lastBo:null,fow:[],over:[],prevOver:[],oRuns:0,part:{r:0,b:0},fh:false,closed:false,why:'',maxOv:m.overs};S.inn.push(I)};
   const B=p=>I.bt[p]||(I.bt[p]={r:0,b:0,f:0,s:0,out:false,how:'not out'},I.ba_ord.push(p),I.bt[p]);
@@ -358,7 +358,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.13.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.13.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -424,7 +424,7 @@ function xiPanel(k){
   if(!CLUB.members.length)return `<p class="sm" style="margin:10px 0">No club members yet. Add them on the <a href="#club">Club page</a> first (paste works), then come back here.</p>`;
   const chosen=x.order.map(id=>CLUB.members.find(m=>m.id===id)).filter(Boolean);
   const pill=r=>`<span class="sm" style="font-weight:700;color:var(--mute)">${ROLE_SHORT[r]||''}</span>`;
-  return `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>Playing XI (${chosen.length})</b><span class="sm mute">Tap names to add, in batting order</span></div>
+  return `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><b style="color:${chosen.length===11?'var(--g2)':'inherit'}">Playing XI (${chosen.length}/11)</b><span class="sm mute">Tap names to add, in batting order</span></div>
   <ol style="padding-left:22px;margin:8px 0">${chosen.map((m,i)=>`<li style="margin:4px 0"><div class="row" style="gap:6px;flex-wrap:nowrap"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)} ${x.cap===m.id?'<b>(c)</b>':x.vc===m.id?'<b>(vc)</b>':''}${x.wk===m.id?' <b>†</b>':''} ${pill(m.role)}</span>
     <button type="button" data-a="xiup" data-k="${k}" data-v="${i}" style="min-height:34px;padding:0 8px" aria-label="Move up">↑</button><button type="button" data-a="xicap" data-k="${k}" data-v="${esc(m.id)}" class="${x.cap===m.id?'on':''}" style="min-height:34px;padding:0 8px">C</button><button type="button" data-a="xiwk" data-k="${k}" data-v="${esc(m.id)}" class="${x.wk===m.id?'on':''}" style="min-height:34px;padding:0 8px">WK</button><button type="button" data-a="xirm" data-k="${k}" data-v="${esc(m.id)}" style="min-height:34px;padding:0 8px">✕</button></div></li>`).join('')}</ol>
   <div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${pool.filter(m=>!x.order.includes(m.id)).map(m=>`<button type="button" data-a="xiadd" data-k="${k}" data-v="${esc(m.id)}" style="justify-content:space-between;min-height:44px">${esc(m.name)} ${pill(m.role)}</button>`).join('')||'<span class="sm mute">Everyone is picked. Add members on the Club page.</span>'}</div></div>`;
@@ -541,12 +541,13 @@ function fillTeam(k,id){
   $('#'+k+'name').value=t.name||'';$('#'+k+'short').value=t.short||'';$('#'+k+'col').value=t.col||'#0b3b2c';$('#'+k+'pl').value=(t.players||[]).join('\n');
 }
 async function createMatch(){
-  const team=k=>{const name=$('#'+k+'name').value.trim()||(k==='a'?'Home':'Away');let pl=$('#'+k+'pl').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,15);
+  const team=k=>{const name=$('#'+k+'name').value.trim()||(k==='a'?'Home':'Away');let pl=$('#'+k+'pl').value.split('\n').map(s=>s.trim()).filter(Boolean);if(pl.length>11)throw new Error((k==='a'?'Home':'Away')+' team has '+pl.length+' players. A playing XI can have 11 at most.');
     if(pl.length<2)pl=Array.from({length:11},(_,i)=>'Player '+(i+1));
     const t={name,short:($('#'+k+'short').value.trim()||name.slice(0,3)).toUpperCase(),col:$('#'+k+'col').value,players:pl};
     const x=XI[k];if(x){const ms=x.order.map(id=>CLUB.members.find(m=>m.id===id)).filter(Boolean);if(ms.length&&ms.map(m=>m.name).join('\n')===pl.join('\n')){t.roles=ms.map(m=>m.role);const ci=x.order.indexOf(x.cap),wi=x.order.indexOf(x.wk),vi=x.order.indexOf(x.vc);if(ci>=0)t.cap=ci;if(vi>=0&&vi!==ci)t.vc=vi;if(wi>=0)t.wk=wi;t.club=true}}
     return t};
-  const A=team('a'),Bt=team('b'),tw=+$('#tw').value,el=$('#te').value;
+  let A,Bt;try{A=team('a');Bt=team('b')}catch(x){toast(x.message,6000);return}
+  const tw=+$('#tw').value,el=$('#te').value;
   const id=Date.now().toString(36);
   const pcu=($('#pcurl')&&$('#pcurl').value.trim())||'';
   match={id,title:$('#title').value.trim(),created:Date.now(),pcUrl:/^https:\/\/[^ ]*play-cricket\.com\//i.test(pcu)?pcu:'',fixtureId:NEWFIX||'',overs:Math.max(1,+$('#overs').value||20),wdR:+$('#wdR').value,nbR:+$('#nbR').value,freeHit:$('#fh').checked,teams:[A,Bt],toss:{w:tw,el},batFirst:el==='bat'?tw:1-tw,ev:[]};
@@ -1765,7 +1766,7 @@ document.addEventListener('click',async e=>{
     case 'cmadd':{const n=$('#cm_name').value.trim();if(!n){toast('Type a name');break}if(CLUB.members.some(m=>m.name.toLowerCase()===n.toLowerCase())){toast('Already in the squad');break}CLUB.members.push({id:mid(),name:n,role:$('#cm_role').value,team:$('#cm_team').value});await clubSave();render();const f=$('#cm_name');if(f)f.focus();break}
     case 'cmdel':{const m=CLUB.members[+v];if(!m)break;CLUB.members.splice(+v,1);for(const j in (CLUB.lead||{})){const L=CLUB.lead[j]||{};if(L.c===m.id)L.c=null;if(L.vc===m.id)L.vc=null}await clubSave();render();toast('Removed '+m.name);break}
     case 'cmpaste':{const lines=$('#cm_paste').value.split('\n').map(s=>s.trim()).filter(Boolean);let n=0;for(const l of lines){const [nm2,r,t]=l.split(/[,\t;]/).map(s=>(s||'').trim());if(!nm2||CLUB.members.some(m=>m.name.toLowerCase()===nm2.toLowerCase()))continue;CLUB.members.push({id:mid(),name:nm2,role:roleOf(r),team:teamOf(t)});n++}await clubSave();render();toast(n+' added');break}
-    case 'xiadd':{const k=el.dataset.k,x=XI[k];if(!x)break;if(x.order.length>=15){toast('15 players at most');break}x.order.push(v);xiSync(k);break}
+    case 'xiadd':{const k=el.dataset.k,x=XI[k];if(!x)break;if(x.order.length>=11){toast('That’s a full XI: 11 players maximum. Remove someone first.');break}x.order.push(v);xiSync(k);break}
     case 'xirm':{const k=el.dataset.k,x=XI[k];x.order=x.order.filter(i=>i!==v);if(x.cap===v){x.cap=null;x.capSet=false}if(x.wk===v)x.wk=null;xiSync(k);break}
     case 'xiup':{const k=el.dataset.k,x=XI[k],i=+v;if(i>0){[x.order[i-1],x.order[i]]=[x.order[i],x.order[i-1]];xiSync(k)}break}
     case 'xicap':{const x=XI[el.dataset.k];x.cap=x.cap===v?null:v;x.capSet=true;xiSync(el.dataset.k);break}
