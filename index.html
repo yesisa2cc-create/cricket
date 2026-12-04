@@ -358,7 +358,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.13.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.13.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -940,11 +940,11 @@ function ovLink(){
 }
 /* ---------- Player career cards (MKCC only; match stats only, nets never count) ---------- */
 const DEF_PHOTO=svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#17324f"/><circle cx="100" cy="78" r="38" fill="#8fa6bf"/><path d="M58 72 Q60 30 100 30 Q140 30 142 72 L150 76 Q150 84 140 84 L60 84 Q50 84 50 76 Z" fill="#0b3b2c"/><rect x="62" y="80" width="76" height="5" fill="#d4af37"/><path d="M30 200 Q32 132 100 128 Q168 132 170 200 Z" fill="#0b3b2c"/><path d="M84 128 L100 150 L116 128" fill="#fff" opacity=".85"/></svg>`);
-let cardImpReport=null,CARDS={},cardsSubbed=false,cardEdit=null,STATM=null,STATM_AT=0,cardQ=[],cardBusy=false,pcardSeen=0,pcardT=null;
+let cardsErr=false,cardImpReport=null,CARDS={},cardsSubbed=false,cardEdit=null,STATM=null,STATM_AT=0,cardQ=[],cardBusy=false,pcardSeen=0,pcardT=null;
 const clubTeam=t=>!!t&&(t.club||new RegExp('\\b('+[CLUB.short,CLUB.name].filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b','i').test(t.name||''));
 const memberByName=n=>{n=String(n||'').trim().toLowerCase();return n?CLUB.members.find(m=>m.name.trim().toLowerCase()===n):null};
 function cardsSub(){if(cardsSubbed||!db)return;cardsSubbed=true;
-  db.list('cards',a=>{CARDS={};a.forEach(c=>{CARDS[c.id]=c});if(view==='club'&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()})}
+  db.list('cards',a=>{cardsErr=false;CARDS={};a.forEach(c=>{CARDS[c.id]=c});if(view==='club'&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()},()=>{cardsErr=true;if(view==='club')render()})}
 async function statMatches(force){
   if(force||!STATM||Date.now()-STATM_AT>120000){
     let all=null;try{all=await db.get('matches')}catch(e){}
@@ -1035,6 +1035,7 @@ function cardEditor(){
   return `<div class="card sheet" style="margin-top:14px" id="cardedit"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Player card · ${esc(mem.name)}</h2><button data-a="cardclose">Done</button></div>
   <div class="row" style="align-items:center;gap:14px;margin-top:12px"><img src="${esc(ph||DEF_PHOTO)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">
    <div class="row"><label class="btn" style="cursor:pointer">${ph?'Change photo':'Add photo'}<input type="file" accept="image/*" data-cphoto="${esc(mem.id)}" style="display:none"></label>${ph?`<button data-a="cphotodel" data-v="${esc(mem.id)}">Remove photo</button>`:''}</div></div>
+  ${cardsErr?'<p class="sm" style="color:var(--red)"><b>Firebase is blocking player cards.</b> Add <code>"cards": { ".read": true },</code> to your Firebase rules and publish, or photos and cards won’t show.</p>':''}
   <p class="sm mute">Head and shoulders works best. It's cropped square and shrunk automatically. It will appear on the public stream.</p>
   <div class="grid2"><div><label for="cm_hand">Batting</label><select id="cm_hand" data-cmx="hand"><option value="">–</option>${['RHB','LHB'].map(x=>`<option ${mem.hand===x?'selected':''}>${x}</option>`).join('')}</select></div>
    <div><label for="cm_bowl">Bowling style</label><input id="cm_bowl" data-cmx="bowl" value="${esc(mem.bowl||'')}" placeholder="e.g. Right-arm medium"></div></div>
@@ -1675,7 +1676,9 @@ document.addEventListener('change',e=>{
   if(t.dataset.lead){const [ti,r]=t.dataset.lead.split(':');CLUB.lead=CLUB.lead||{};CLUB.lead[ti]=Object.assign({},CLUB.lead[ti]);CLUB.lead[ti][r]=t.value||null;
     if(t.value){const o=r==='c'?'vc':'c';if(CLUB.lead[ti][o]===t.value)CLUB.lead[ti][o]=null}clubSave();render()}
   if(t.dataset.nostats){const id=t.dataset.nostats,m=matches.find(x=>x.id===id);if(m)m.noStats=!t.checked;db.doc('matches/'+id+'/noStats').set(t.checked?null:true).then(()=>{STATM=null;toast(t.checked?'Counts in career stats':'Left out of career stats')},()=>toast('Could not save'))}
-  if(t.dataset.cphoto&&t.files&&t.files[0]){const id=t.dataset.cphoto;cropSquare(t.files[0],320).then(u=>db.doc('cards/'+id+'/photo').set(u)).then(()=>{toast('Photo saved');const mem=CLUB.members.find(x=>x.id===id);if(mem)cardPublish(mem).catch(()=>{})},()=>toast('Could not save the photo'))}
+  if(t.dataset.cphoto&&t.files&&t.files[0]){const id=t.dataset.cphoto,f=t.files[0];toast('Uploading photo…');let pu='';
+    cropSquare(f,320).then(u=>{pu=u;return db.doc('cards/'+id+'/photo').set(u)},e=>{toast('That photo format can’t be read here. Try a JPG or PNG (on iPhone: share the photo as “Most Compatible”).',7000);throw 'img'})
+    .then(()=>{CARDS[id]=Object.assign({},CARDS[id],{photo:pu,id});toast('Photo saved');render();const mem=CLUB.members.find(x=>x.id===id);if(mem)cardPublish(mem).catch(()=>{})},e=>{if(e!=='img')toast('Could not save the photo: '+(e&&(e.code||e.message)||e),7000)})}
   if(t.dataset.cmx){const mem=CLUB.members.find(x=>x.id===cardEdit);if(mem){mem[t.dataset.cmx]=t.value.trim();clubSave()}}
   if(t.dataset.cb){const mem=CLUB.members.find(x=>x.id===cardEdit);if(mem){mem.base=Object.assign({},mem.base);const v=t.value.trim();if(v)mem.base[t.dataset.cb]=v;else delete mem.base[t.dataset.cb];clubSave()}}
   if(t.dataset.sp){const s=SPON.list[+t.dataset.i];if(s){const k=t.dataset.sp;s[k]=t.type==='checkbox'?t.checked:k==='every'?+t.value:t.value;if(k==='banner'&&t.checked)sponLast[s.id]=0;sponSave();if(k==='pos'||k==='show')render()}}
@@ -1838,7 +1841,7 @@ function mkDb(rt){
     doc:p=>({set:o=>rt.ref(p).set(JSON.parse(JSON.stringify(o))),onSnapshot:(fn,err)=>{const r=rt.ref(p),cb=s=>fn(snap(s));r.on('value',cb,err||(()=>{}));return()=>r.off('value',cb)}}),
     matchesList:fn=>{const q=rt.ref('matches').orderByChild('created').limitToLast(30),cb=s=>{const a=[];s.forEach(c=>{a.push(c.val())});fn(a.reverse())};q.on('value',cb,()=>{});return()=>q.off('value',cb)},
     get:p=>rt.ref(p).once('value').then(s=>s.val()),
-    list:(path,fn)=>{rt.ref(path).on('value',s=>{const a=[];s.forEach(c=>{const v=c.val();if(v)a.push(Object.assign({},v,{id:c.key}))});fn(a)},()=>{})},
+    list:(path,fn,err)=>{rt.ref(path).on('value',s=>{const a=[];s.forEach(c=>{const v=c.val();if(v)a.push(Object.assign({},v,{id:c.key}))});fn(a)},err||(()=>{}))},
     teams:fn=>{rt.ref('teams').on('value',s=>{const a=[];s.forEach(c=>{a.push(Object.assign({id:c.key},c.val()))});fn(a)},()=>{})}
   };
 }
