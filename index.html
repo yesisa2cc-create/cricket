@@ -344,7 +344,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.12.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.12.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -919,7 +919,7 @@ function ovLink(){
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
 /* ---------- Sponsors: corner logos + offer banners ---------- */
-let sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
+let sponErr=false,sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
 const svgURL=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
 const SPON_DEMO=[
  {id:'demo-boss',name:'Boss Pizza',pos:'tl',show:true,banner:true,every:30,col:'#c0392b',offer:'🍕 Boss Pizza · 2 large pizzas for £20 on match days · Order now',
@@ -930,7 +930,7 @@ const SPON_DEMO=[
 function sponNorm(d){d=d||{};const L=Array.isArray(d.list)?d.list.filter(Boolean):Object.values(d.list||{});return Object.assign({},d,{list:L})}
 function sponSub(){if(sponSubbed||!db)return;sponSubbed=true;
   db.doc('sponsors/main').onSnapshot(s=>{sponLoaded=true;SPON=sponNorm(s.exists?JSON.parse(JSON.stringify(s.data()||{})):{});
-    if(view==='overlay')sponRender();else if(view==='sponsors'&&!(document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()},()=>{});}
+    sponErr=false;if(view==='overlay')sponRender();else if(view==='sponsors'&&!(document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()},()=>{sponErr=true;if(view==='sponsors')render()});}
 async function sponSave(){if(!sponLoaded){toast('Still loading sponsors, try again in a moment');return}try{await db.doc('sponsors/main').set(JSON.parse(JSON.stringify(SPON)))}catch(e){toast(/PERMISSION/i.test(String(e&&(e.code||e.message)))?'Only signed-in scorers can change sponsors (check the "sponsors" rule).':'Could not save')}}
 function shrinkImg(file,maxW,maxH){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{
   const k=Math.min(1,maxW/im.width,maxH/im.height),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
@@ -965,7 +965,7 @@ function sponPump(){
 setInterval(sponTick,10000);
 /* sponsors page */
 function rSponsors(){
-  if(!sponLoaded){app.innerHTML=head('<h1 style="color:#fff">Sponsors</h1>')+'<div class="band"><p class="mute">Loading…</p></div>';return}
+  if(!sponLoaded){app.innerHTML=head('<h1 style="color:#fff">Sponsors</h1>')+(sponErr?`<div class="band"><div class="card"><h2>Firebase is blocking sponsors</h2><p>Add this line to your Firebase rules (Realtime Database → Rules), under the <code>"nets"</code> line, then tap <b>Publish</b> and reload this page:</p><pre style="white-space:pre-wrap;background:light-dark(#eef2ef,#1a2420);padding:10px;border-radius:8px">"sponsors": { ".read": true },</pre></div></div>`:'<div class="band"><p class="mute">Loading…</p></div>');return}
   const L=SPON.list;
   app.innerHTML=head(`<h1 style="color:#fff">Sponsors</h1><p style="color:#cfe3d8;margin:0">Logos sit in the top corners of the stream; offers fly across as a banner.</p>`)+`<div class="band">
   ${L.map((s,i)=>`<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(s.name||'Sponsor')}</h2><button data-a="spdel" data-v="${i}">Remove</button></div>
