@@ -84,6 +84,19 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .list .item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 /* ---------- overlay ---------- */
 body.ov{background:var(--ovbg,transparent);overflow:hidden;height:100vh}
+.pcard{position:absolute;left:4vw;right:4vw;bottom:calc(3.6vw + 5.4vw*var(--k,1));display:flex;height:calc(11vw*var(--k,1));transform:translateY(30%);opacity:0;transition:transform .5s cubic-bezier(.2,1.2,.4,1),opacity .4s;z-index:5;filter:drop-shadow(0 .6vw 1.6vw rgba(0,0,0,.5))}
+.pcard.show{transform:none;opacity:1}
+.pc-l{display:flex;align-items:flex-end;gap:1.4vw;background:linear-gradient(135deg,#0b3b2c,#062018);border:.2vw solid #d4af37;border-right:none;border-radius:1vw 0 0 1vw;padding:0 2vw 0 1.4vw;min-width:34%}
+.pc-l img,.pc-ini{height:calc(12.5vw*var(--k,1));width:calc(12.5vw*var(--k,1));object-fit:cover;border-radius:1vw 1vw 0 0;margin-top:calc(-2.5vw*var(--k,1))}
+.pc-ini{display:grid;place-items:center;background:#1e6b4f;color:#fff;font-weight:800;font-size:calc(4vw*var(--k,1))}
+.pc-n{display:flex;flex-direction:column;justify-content:center;align-self:center;color:#fff;line-height:1}
+.pc-n span{font-size:calc(1.8vw*var(--k,1));font-weight:700}.pc-n b{font-size:calc(3vw*var(--k,1));font-weight:900}
+.pc-n i{font-style:normal;align-self:flex-start;margin-top:.8vw;background:#d4af37;color:#111;font-weight:800;font-size:calc(1.2vw*var(--k,1));padding:.3vw .9vw;border-radius:.4vw}
+.pc-r{flex:1;background:linear-gradient(135deg,#102a4a,#0a1a30);border:.2vw solid #d4af37;border-left:.2vw solid rgba(212,175,55,.5);border-radius:0 1vw 1vw 0;padding:1vw 2vw;color:#fff;display:flex;flex-direction:column;justify-content:center}
+.pc-h{color:#e8c766;font-weight:800;font-size:calc(1.6vw*var(--k,1));letter-spacing:.05em;margin-bottom:.6vw}
+.pc-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.4vw 2vw}
+.pc-g div{display:flex;justify-content:space-between;gap:1vw;align-items:baseline}
+.pc-g span{font-size:calc(1.3vw*var(--k,1));font-weight:700;opacity:.85;white-space:nowrap}.pc-g b{font-size:calc(1.9vw*var(--k,1));font-weight:800}
 .spl{position:absolute;top:2.2vw;height:calc(5.2vw*var(--k,1));max-width:18vw;object-fit:contain;filter:drop-shadow(0 .3vw .8vw rgba(0,0,0,.45));z-index:3}
 .spl.tl{left:2.2vw}.spl.tr{right:2.2vw}
 .sban{position:absolute;left:0;right:0;bottom:calc(3.4vw + 5.4vw*var(--k,1));display:flex;align-items:flex-end;justify-content:center;pointer-events:none;z-index:4;transform:translateX(110%);opacity:0}
@@ -249,7 +262,7 @@ async function save(){
   catch(e){const c=String(e&&(e.code||e.message)||'error');toast(/PERMISSION/i.test(c)?'This account is not allowed to score. Add its email to the database rules (SETUP.md).':'Not saved ('+c+'). Check your connection.')}
   saving=false;
 }
-function push(ev){if(!match)return;match.ev.push(ev);S=compute(match);sheet=null;save();render();
+function push(ev){if(!match)return;const _pS=S;match.ev.push(ev);S=compute(match);try{cardDetect(_pS,S)}catch(e){}sheet=null;save();render();
   if(stCfg.crowd&&(ev.k==='ball'||ev.k==='end')){crowdInit(stCfg.cvol);const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)crowdEvent(f,stCfg)}
   if(stCfg.dev&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1){ensureCtx();commentate(f,Object.assign({},stCfg,{voice:true}))}}}
 async function setLive(patch){
@@ -284,6 +297,7 @@ function privSub(){// needs sign-in: squads, club members, relay address
   if(privOn||!db||!user||view==='overlay')return;privOn=true;
   db.teams(a=>{teams=a;refreshSquadSel()});
   clubSub();
+  cardsSub();
   db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{});
 }
 function onData(){if(['new','dls','sounds','club','fixtures','nets','sponsors'].includes(view)||view.startsWith('netsum-'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
@@ -344,15 +358,15 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.12.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.13 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
   app.innerHTML=head(`<h1 style="color:#fff">Recent matches</h1>`)+`<div class="band"><div class="card list">${matches.length?matches.map(x=>{
     let r='',sc='';try{const c=compute(x);r=c.result;if(!r&&c.cur&&c.feed.length)sc=`${x.teams[c.cur.bat].short||x.teams[c.cur.bat].name} ${c.cur.runs}-${c.cur.w} (${ovs(c.cur.lb)} ov) · in progress`}catch(e){}
     return `<div class="item"><div><b>${esc(x.title||'Match')}</b> <span class="mute sm">${esc(x.teams[0].name)} v ${esc(x.teams[1].name)} · ${new Date(x.created).toLocaleDateString('en-GB')}</span>${r?`<br><span class="sm" style="color:var(--g2);font-weight:600">${esc(r)}</span>`:sc?`<br><span class="sm mute">${esc(sc)}</span>`:''}</div>
-    <div class="row"><a class="btn" href="#past-${esc(x.id)}">View</a>${x.id===curId?`<span class="sm" style="color:var(--g2);font-weight:700">${r?'ON THE OVERLAY':'LIVE'}</span>`:`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}</div></div>`}).join(''):'<p class="mute">No matches yet. Start one from Home.</p>'}
-  <p class="sm mute" style="margin-bottom:0">View opens a match read-only. Make live switches the scorer and the stream overlay to that match.</p></div></div>`;
+    <div class="row"><a class="btn" href="#past-${esc(x.id)}">View</a>${x.id===curId?`<span class="sm" style="color:var(--g2);font-weight:700">${r?'ON THE OVERLAY':'LIVE'}</span>`:`<button data-a="golivematch" data-v="${esc(x.id)}">Make live</button>`}<label class="sm" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" data-nostats="${esc(x.id)}" ${x.noStats?'':'checked'} style="width:18px;min-height:18px">Stats</label></div></div>`}).join(''):'<p class="mute">No matches yet. Start one from Home.</p>'}
+  <p class="sm mute" style="margin-bottom:0">View opens a match read-only. Make live switches the scorer and the stream overlay to that match. Untick Stats for test matches so they don't count in player career figures.</p></div></div>`;
 }
 
 /* ---------- Club squad + Fixtures ---------- */
@@ -379,6 +393,7 @@ function rClub(){
   <div class="card"><div class="grid2"><div><label for="cl_name">Club name</label><input id="cl_name" value="${esc(CLUB.name)}"></div><div class="grid2"><div><label for="cl_short">Short code</label><input id="cl_short" maxlength="5" value="${esc(CLUB.short)}"></div><div><label for="cl_col">Colour</label><input id="cl_col" type="color" value="${esc(CLUB.col||'#0b4169')}"></div></div></div>
   <label for="cl_teams">Teams (comma separated)</label><input id="cl_teams" value="${esc(CLUB.teams.join(', '))}">
   <div class="row" style="margin-top:10px"><button class="pri" data-a="clsave">Save club details</button></div></div>
+  ${cardEditor()}
   <div class="card" style="margin-top:14px"><h2>Captains</h2><p class="sm mute" style="margin-top:0">Picked automatically when you choose the team on match day. If the captain isn't playing, the vice-captain takes over. You can still change it on the day.</p>
   ${CLUB.teams.map((t,j)=>{const L=(CLUB.lead||{})[j]||{};const opts=sel=>`<option value="">None</option>`+ms.map(m=>`<option value="${esc(m.id)}" ${sel===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
     return `<div class="grid2" style="margin-top:8px"><div><label for="ld_c${j}">${esc(t)} captain</label><select id="ld_c${j}" data-lead="${j}:c">${opts(L.c)}</select></div><div><label for="ld_vc${j}">${esc(t)} vice-captain</label><select id="ld_vc${j}" data-lead="${j}:vc">${opts(L.vc)}</select></div></div>`}).join('')}</div>
@@ -388,11 +403,14 @@ function rClub(){
   <div style="flex:1 1 120px"><label for="cm_team">Usual team</label><select id="cm_team"><option value="both">Both</option>${CLUB.teams.map((t,j)=>`<option value="${j}">${esc(t)}</option>`).join('')}</select></div>
   <button class="pri" data-a="cmadd">+ Add</button></div>
   <div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Usual team</th><th></th></tr></thead><tbody>
-  ${ms.map(m=>`<tr><td><input data-cm="name" data-i="${m.i}" value="${esc(m.name)}" style="min-height:38px;padding:4px 8px">${leadTag(m.id)}</td><td>${roleSel(m.role,m.i)}</td><td>${teamSel(m.team??'both',m.i)}</td><td class="r"><button data-a="cmdel" data-v="${m.i}" style="min-height:36px;padding:0 10px">✕</button></td></tr>`).join('')||'<tr><td colspan="4" class="mute">No members yet. Add them above, or paste a list below.</td></tr>'}
+  ${ms.map(m=>`<tr><td><input data-cm="name" data-i="${m.i}" value="${esc(m.name)}" style="min-height:38px;padding:4px 8px">${leadTag(m.id)}</td><td>${roleSel(m.role,m.i)}</td><td>${teamSel(m.team??'both',m.i)}</td><td class="r" style="white-space:nowrap"><button data-a="cardedit" data-v="${esc(m.id)}" style="min-height:36px;padding:0 10px">${(CARDS[m.id]||{}).photo?'📷 ':''}Card</button> <button data-a="cmdel" data-v="${m.i}" style="min-height:36px;padding:0 10px">✕</button></td></tr>`).join('')||'<tr><td colspan="4" class="mute">No members yet. Add them above, or paste a list below.</td></tr>'}
   </tbody></table></div>
   <details style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Paste a list of members</summary>
   <p class="sm">One per line: <code>Name, Role, Team</code>. Role and team are optional, e.g. <code>H Kayani, Batter, 2nd XI</code> or just <code>M Ali</code>. Roles: Batter, All-rounder, Bowler, Wicket-keeper (or BAT, AR, BWL, WK).</p>
-  <textarea id="cm_paste" style="min-height:160px"></textarea><div class="row" style="margin-top:8px"><button data-a="cmpaste">Add these members</button></div></details></div></div>`;
+  <textarea id="cm_paste" style="min-height:160px"></textarea><div class="row" style="margin-top:8px"><button data-a="cmpaste">Add these members</button></div></details>
+  <details style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Import player card figures (text from Claude)</summary>
+  <p class="sm">Paste the import text Claude gives you. Players are matched by name; anyone not in the squad yet is added. Existing photos are kept.</p>
+  <textarea id="cm_cardimp" style="min-height:160px" placeholder='[{"name":"…","base":{…}}]'></textarea><div class="row" style="margin-top:8px"><button data-a="cardimp">Import figures</button></div></details></div></div>`;
 }
 function leadTag(id){const L=CLUB.lead||{};return CLUB.teams.map((t,j)=>{const x=L[j]||{};return x.c===id?`<div class="sm" style="color:var(--g2);font-weight:700">${esc(t)} captain</div>`:x.vc===id?`<div class="sm mute" style="font-weight:700">${esc(t)} vice-captain</div>`:''}).join('')}
 function roleOf(s){s=String(s||'').trim().toLowerCase();if(!s)return 'Batter';if(/^w|keep/.test(s))return 'Wicket-keeper';if(/^a|all/.test(s))return 'All-rounder';if(/^bo|^bw|bowl/.test(s))return 'Bowler';return 'Batter'}
@@ -764,6 +782,7 @@ function rScore(){
    <div class="card" style="margin-top:14px"><h3>Stream</h3><div class="row">
     <button data-a="mark">★ Mark moment</button><button data-a="golive" class="${live.streamStart?'on':''}">${live.streamStart?'Live since '+new Date(live.streamStart).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Stream is live now'}</button>
     <button data-a="showcard" class="${live.show==='card'?'on':''}">${live.show==='card'?'Hide scorecard':'Scorecard on stream'}</button></div>
+    ${cardButtons()}
     <p class="sm mute" style="margin:8px 0 0">Tap “Stream is live now” the moment you go live. Use ★ Mark moment for anything worth a clip that isn't scored: a dropped catch, a great stop, a near miss.</p></div></div></div></div>`;
 }
 
@@ -918,6 +937,113 @@ function ovLink(){
   const q=new URLSearchParams({ov:'1',sz:String(stCfg.sz),bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
+/* ---------- Player career cards (MKCC only; match stats only, nets never count) ---------- */
+let CARDS={},cardsSubbed=false,cardEdit=null,STATM=null,STATM_AT=0,cardQ=[],cardBusy=false,pcardSeen=0,pcardT=null;
+const clubTeam=t=>!!t&&(t.club||new RegExp('\\b('+[CLUB.short,CLUB.name].filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b','i').test(t.name||''));
+const memberByName=n=>{n=String(n||'').trim().toLowerCase();return n?CLUB.members.find(m=>m.name.trim().toLowerCase()===n):null};
+function cardsSub(){if(cardsSubbed||!db)return;cardsSubbed=true;
+  db.list('cards',a=>{CARDS={};a.forEach(c=>{CARDS[c.id]=c});if(view==='club'&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()})}
+async function statMatches(force){
+  if(force||!STATM||Date.now()-STATM_AT>120000){
+    let all=null;try{all=await db.get('matches')}catch(e){}
+    STATM=all?Object.entries(all).map(([k,v])=>norm(Object.assign({id:k},v))):matches.slice();STATM_AT=Date.now();
+  }
+  const fresh=new Map(matches.map(m=>[m.id,m]));if(match)fresh.set(match.id,match);
+  return STATM.map(m=>fresh.get(m.id)||m).concat([...fresh.values()].filter(m=>!STATM.some(x=>x.id===m.id)));
+}
+function careerOf(mem,ML){
+  const k=mem.name.trim().toLowerCase(),base=mem.base||{},asOf=base.asOf||'';
+  const R={m:0,inn:0,no:0,r:0,b:0,f4:0,f6:0,hs:0,hsNo:false,f50:0,f100:0,bb:0,br:0,bw:0,best:null};
+  for(const m of ML){
+    if(!m||m.noStats||!(m.ev||[]).some(e=>e.k==='ball'))continue;
+    if(asOf&&new Date(m.created||0).toISOString().slice(0,10)<=asOf)continue;
+    let S2;try{S2=compute(m)}catch(e){continue}
+    m.teams.forEach((t,ti)=>{
+      if(!clubTeam(t))return;const p=(t.players||[]).findIndex(n=>String(n).trim().toLowerCase()===k);if(p<0)return;
+      R.m++;
+      S2.inn.forEach(I=>{
+        if(I.bat===ti&&I.bt[p]){const b=I.bt[p];R.inn++;R.r+=b.r;R.b+=b.b;R.f4+=b.f;R.f6+=b.s;const no=!b.out;if(no)R.no++;
+          if(b.r>R.hs||(b.r===R.hs&&no)){R.hs=b.r;R.hsNo=no}if(b.r>=100)R.f100++;else if(b.r>=50)R.f50++}
+        if(I.fld===ti&&I.bw[p]){const w=I.bw[p];R.bb+=w.b;R.br+=w.r;R.bw+=w.w;if(w.b&&(!R.best||w.w>R.best.w||(w.w===R.best.w&&w.r<R.best.r)))R.best={w:w.w,r:w.r}}
+      });
+    });
+  }
+  // add starting figures
+  const n=x=>+x||0;
+  R.appR=R.r;R.appB=R.b;R.b+=n(base.b);R.srBase=!!n(base.b);
+  R.m+=n(base.m);R.inn+=n(base.inn);R.no+=n(base.no);R.r+=n(base.r);R.f50+=n(base.f50);R.f100+=n(base.f100);
+  if(n(base.hs)>R.hs){R.hs=n(base.hs);R.hsNo=!!base.hsNo}
+  const bo=String(base.ov||'').split('.');R.bb+=n(bo[0])*6+n(bo[1]);R.br+=n(base.br);R.bw+=n(base.bw);
+  const bb=String(base.best||'').match(/(\d+)\s*[-\/]\s*(\d+)/);if(bb){const x={w:+bb[1],r:+bb[2]};if(!R.best||x.w>R.best.w||(x.w===R.best.w&&x.r<R.best.r))R.best=x}
+  return R;
+}
+const fmtAvg=(r,d)=>d>0?(r/d).toFixed(2):'–';
+function cardStats(R){
+  return {bat:{m:R.m,inn:R.inn,r:R.r,avg:fmtAvg(R.r,R.inn-R.no),sr:R.srBase?(R.b?(R.r*100/R.b).toFixed(1):'–'):(R.appB?(R.appR*100/R.appB).toFixed(1):'–'),f:R.f50+'/'+R.f100,hs:R.inn||R.hs?R.hs+(R.hsNo?'*':''):'–',f4:R.f4,f6:R.f6},
+    bowl:{m:R.m,ov:Math.floor(R.bb/6)+(R.bb%6?'.'+R.bb%6:''),w:R.bw,avg:fmtAvg(R.br,R.bw),econ:R.bb?(R.br*6/R.bb).toFixed(2):'–',best:R.best?R.best.w+'/'+R.best.r:'–'}};
+}
+async function cardPublish(mem){
+  const ML=await statMatches();const s=cardStats(careerOf(mem,ML));
+  await db.doc('cards/'+mem.id+'/m').set({name:mem.name,role:mem.role||'',hand:mem.hand||'',bowl:mem.bowl||'',s,upd:Date.now()});
+  return s;
+}
+/* scorer side: queue cards, one every 11 s */
+function cardQueue(memId,kind){if(!memId||stCfg.cards===false)return;if(cardQ.some(x=>x.id===memId&&x.kind===kind))return;cardQ.push({id:memId,kind});cardRun()}
+async function cardRun(){
+  if(cardBusy||!cardQ.length)return;cardBusy=true;const c=cardQ.shift();
+  try{const mem=CLUB.members.find(x=>x.id===c.id);if(mem){await cardPublish(mem);await setLive({card:{id:c.id,kind:c.kind,at:Date.now()}})}}catch(e){}
+  setTimeout(()=>{cardBusy=false;cardRun()},11000);
+}
+function cardDetect(prevS,newS){
+  if(!match||!prevS||!newS)return;
+  const I0=prevS.inn[newS.inn.length-1],I=newS.cur;if(!I)return;
+  const old=I0?I0.ba_ord:[],oldB=I0?I0.bo_ord:[];
+  const bt=match.teams[I.bat],ft=match.teams[I.fld];
+  if(clubTeam(bt))I.ba_ord.filter(p=>!old.includes(p)).forEach(p=>{const mem=memberByName(bt.players[p]);if(mem)cardQueue(mem.id,'bat')});
+  if(clubTeam(ft))I.bo_ord.filter(p=>!oldB.includes(p)).forEach(p=>{const mem=memberByName(ft.players[p]);if(mem)cardQueue(mem.id,'bowl')});
+}
+function cardButtons(){
+  if(!match||!S||!S.cur)return '';const I=S.cur,out=[];
+  const bt=match.teams[I.bat],ft=match.teams[I.fld];
+  if(clubTeam(bt))[I.st,I.ns].forEach(p=>{if(p==null)return;const mem=memberByName(bt.players[p]);if(mem)out.push([mem,'bat'])});
+  if(clubTeam(ft)&&I.bo!=null){const mem=memberByName(ft.players[I.bo]);if(mem)out.push([mem,'bowl'])}
+  return out.length?`<div class="row" style="margin-top:8px;gap:6px"><span class="sm mute">Player card:</span>${out.map(([m,k])=>`<button data-a="cardnow" data-v="${esc(m.id)}" data-k="${k}" style="min-height:36px;padding:0 10px">${esc(sn(m.name))}${k==='bowl'?' (bowling)':''}</button>`).join('')}</div>`:'';
+}
+/* overlay side */
+function pcardCheck(){
+  const c=live.card;if(!c||!c.at||c.at===pcardSeen)return;pcardSeen=c.at;if(Date.now()-c.at>60000)return;
+  db.get('cards/'+c.id).then(d=>{if(d)pcardShow(d,c.kind)},()=>{});
+}
+function pcardShow(d,kind){
+  const w=$('#ovw');if(!w)return;let el=$('#pcard');if(!el){el=document.createElement('div');el.id='pcard';el.className='pcard';w.append(el)}
+  const m=d.m||{},s=(m.s||{})[kind==='bowl'?'bowl':'bat']||{};
+  const nm2=String(m.name||'').trim().split(/\s+/),first=nm2.length>1?nm2.slice(0,-1).join(' '):'',last=nm2.at(-1)||'';
+  const ini=nm2.map(x=>x[0]||'').join('').slice(0,3).toUpperCase();
+  const pill=kind==='bowl'?(m.bowl||'BOWLER'):(m.hand||({'Batter':'BATTER','All-rounder':'ALL-ROUNDER','Bowler':'BOWLER','Wicket-keeper':'WICKET-KEEPER'}[m.role]||''));
+  const cells=kind==='bowl'?[['MATCHES',s.m],['WICKETS',s.w],['BEST',s.best],['OVERS',s.ov],['AVG',s.avg],['ECON',s.econ]]
+    :[['MATCHES',s.m],['RUNS',s.r],['HS',s.hs],['AVG',s.avg],['S/R',s.sr],['50s/100s',s.f]];
+  el.innerHTML=`<div class="pc-l">${d.photo?`<img src="${esc(d.photo)}" alt="">`:`<div class="pc-ini">${esc(ini)}</div>`}<div class="pc-n"><span>${esc(first.toUpperCase())}</span><b>${esc(last.toUpperCase())}</b>${pill?`<i>${esc(String(pill).toUpperCase())}</i>`:''}</div></div>
+  <div class="pc-r"><div class="pc-h">${esc(CLUB.short||'CLUB')} CAREER ${kind==='bowl'?'BOWLING':'BATTING'}</div><div class="pc-g">${cells.map(([k,v])=>`<div><span>${k}</span><b>${esc(v==null?'–':String(v))}</b></div>`).join('')}</div></div>`;
+  el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(pcardT);pcardT=setTimeout(()=>el.classList.remove('show'),10000);
+}
+/* Club page: card editor */
+function cardEditor(){
+  const mem=CLUB.members.find(m=>m.id===cardEdit);if(!mem)return '';
+  const b=mem.base||{},ph=(CARDS[mem.id]||{}).photo,inp=(k,l,ph2,t)=>`<div><label for="cb_${k}">${l}</label><input id="cb_${k}" data-cb="${k}" ${t?`type="${t}"`:''} value="${esc(b[k]??'')}" placeholder="${esc(ph2||'')}"></div>`;
+  return `<div class="card sheet" style="margin-top:14px" id="cardedit"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Player card · ${esc(mem.name)}</h2><button data-a="cardclose">Done</button></div>
+  <div class="row" style="align-items:center;gap:14px;margin-top:12px">${ph?`<img src="${esc(ph)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">`:`<div style="width:96px;height:96px;border-radius:12px;background:#0b3b2c;color:#fff;display:grid;place-items:center;font-weight:800;font-size:28px">${esc(mem.name.split(/\s+/).map(x=>x[0]).join('').slice(0,3).toUpperCase())}</div>`}
+   <div class="row"><label class="btn" style="cursor:pointer">${ph?'Change photo':'Add photo'}<input type="file" accept="image/*" data-cphoto="${esc(mem.id)}" style="display:none"></label>${ph?`<button data-a="cphotodel" data-v="${esc(mem.id)}">Remove photo</button>`:''}</div></div>
+  <p class="sm mute">Head and shoulders works best. It's cropped square and shrunk automatically. It will appear on the public stream.</p>
+  <div class="grid2"><div><label for="cm_hand">Batting</label><select id="cm_hand" data-cmx="hand"><option value="">–</option>${['RHB','LHB'].map(x=>`<option ${mem.hand===x?'selected':''}>${x}</option>`).join('')}</select></div>
+   <div><label for="cm_bowl">Bowling style</label><input id="cm_bowl" data-cmx="bowl" value="${esc(mem.bowl||'')}" placeholder="e.g. Right-arm medium"></div></div>
+  <h3 style="margin:16px 0 4px">Starting figures (optional, e.g. copied from Play-Cricket)</h3>
+  <p class="sm mute">Totals up to the date below. Matches in this app after that date are added on top. Leave blank to use this app's matches only.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+   ${inp('asOf','Figures up to','', 'date')}${inp('m','Matches')}${inp('inn','Innings')}${inp('no','Not outs')}${inp('r','Runs')}${inp('b','Balls faced','for strike rate')}${inp('hs','High score')}${inp('f50','50s')}${inp('f100','100s')}${inp('ov','Overs bowled','e.g. 123.4')}${inp('br','Runs conceded')}${inp('bw','Wickets')}${inp('best','Best bowling','e.g. 5/23')}</div>
+  <div class="row" style="margin-top:12px"><button class="pri" data-a="cardprev" data-v="${esc(mem.id)}">Preview stats</button><span id="cardprevout" class="sm"></span></div></div>`;
+}
+
+function cropSquare(file,size){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=Math.min(im.width,im.height),sx=(im.width-s)/2,sy=Math.max(0,(im.height-s)*0.25);const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(im,sx,sy,s,s,0,0,size,size);let u=c.toDataURL('image/webp',.82);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/jpeg',.85);res(u)};im.src=fr.result};fr.readAsDataURL(file)})}
 /* ---------- Sponsors: corner logos + offer banners ---------- */
 let sponErr=false,sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
 const svgURL=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
@@ -953,7 +1079,7 @@ function sponTick(){
 function sponPump(){
   if(sponBusy||!sponQ.length)return;
   const pop=$('#pop'),bd=$('#board');
-  if((pop&&pop.classList.contains('show'))||(bd&&bd.classList.contains('show'))){setTimeout(sponPump,4000);return}
+  const pc=$('#pcard');if((pop&&pop.classList.contains('show'))||(bd&&bd.classList.contains('show'))||(pc&&pc.classList.contains('show'))){setTimeout(sponPump,4000);return}
   const sid=sponQ.shift(),s=SPON.list.find(x=>x.id===sid);if(!s){sponPump();return}
   const b=$('#sban');if(!b)return;
   sponBusy=true;sponLast[s.id]=Date.now();
@@ -1026,6 +1152,7 @@ function rStream(){
   <p class="sm"><b>Android:</b> Settings → search “Text-to-speech” → Google engine → Install voice data → English (Australia) and English (India); choose a male voice for each.</p>
   <p class="sm"><b>Windows laptop:</b> open the app in <b>Microsoft Edge</b>. Its online “Natural” voices (William for Australia, Prabhat for India) are the most human-sounding free voices.</p></details></div>
   <div class="card"><h2>Overlay link</h2>
+  ${ck('st_cards',stCfg.cards!==false,'<b>Player cards</b>: show '+esc(CLUB.short||'club')+' players\' career stats when they come in to bat or bowl')}
   <label for="st_sz">Score ribbon size</label><select id="st_sz" data-st="1"><option value="1">Normal</option><option value="1.15">Medium</option><option value="1.3">Large</option><option value="1.5">Extra large</option></select>
   <label for="st_bg">Background</label><select id="st_bg" data-st="1"><option value="transparent">Transparent (PRISM, OBS Browser Source)</option><option value="green">Green screen (chroma key)</option></select>
   <label for="st_link">Paste this into PRISM or OBS</label><textarea id="st_link" readonly style="min-height:90px;font-size:14px">${esc(ovLink())}</textarea>
@@ -1545,6 +1672,10 @@ document.addEventListener('change',e=>{
   if(t.dataset.cm){const m=CLUB.members[+t.dataset.i];if(m){const k=t.dataset.cm,v=t.value.trim();if(k==='name'&&!v){t.value=m.name}else{m[k]=v;clubSave()}}}
   if(t.dataset.lead){const [ti,r]=t.dataset.lead.split(':');CLUB.lead=CLUB.lead||{};CLUB.lead[ti]=Object.assign({},CLUB.lead[ti]);CLUB.lead[ti][r]=t.value||null;
     if(t.value){const o=r==='c'?'vc':'c';if(CLUB.lead[ti][o]===t.value)CLUB.lead[ti][o]=null}clubSave();render()}
+  if(t.dataset.nostats){const id=t.dataset.nostats,m=matches.find(x=>x.id===id);if(m)m.noStats=!t.checked;db.doc('matches/'+id+'/noStats').set(t.checked?null:true).then(()=>{STATM=null;toast(t.checked?'Counts in career stats':'Left out of career stats')},()=>toast('Could not save'))}
+  if(t.dataset.cphoto&&t.files&&t.files[0]){const id=t.dataset.cphoto;cropSquare(t.files[0],320).then(u=>db.doc('cards/'+id+'/photo').set(u)).then(()=>{toast('Photo saved');const mem=CLUB.members.find(x=>x.id===id);if(mem)cardPublish(mem).catch(()=>{})},()=>toast('Could not save the photo'))}
+  if(t.dataset.cmx){const mem=CLUB.members.find(x=>x.id===cardEdit);if(mem){mem[t.dataset.cmx]=t.value.trim();clubSave()}}
+  if(t.dataset.cb){const mem=CLUB.members.find(x=>x.id===cardEdit);if(mem){mem.base=Object.assign({},mem.base);const v=t.value.trim();if(v)mem.base[t.dataset.cb]=v;else delete mem.base[t.dataset.cb];clubSave()}}
   if(t.dataset.sp){const s=SPON.list[+t.dataset.i];if(s){const k=t.dataset.sp;s[k]=t.type==='checkbox'?t.checked:k==='every'?+t.value:t.value;if(k==='banner'&&t.checked)sponLast[s.id]=0;sponSave();if(k==='pos'||k==='show')render()}}
   if(t.dataset.splogo!=null&&t.files&&t.files[0]){const s=SPON.list[+t.dataset.splogo];shrinkImg(t.files[0],480,200).then(u=>{if(u.length>400000){toast('That image is too big even after shrinking');return}s.logo=u;sponSave().then(render);toast('Logo uploaded')},()=>toast('Could not read that image'))}
   if(t.id==='hl_src'){hlSrc=t.value;hlF={tm:'',bt:'',bw:'',ty:''};render()}
@@ -1555,7 +1686,7 @@ document.addEventListener('change',e=>{
   if(t.id==='hlleadpc'){const v=Math.max(0,Math.min(300,parseInt(t.value,10)||0));hlLeadPc=v;try{localStorage.setItem('hlleadpc',String(v))}catch(x){}render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
   if(t.dataset.st){
-    if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;if(t.id==='st_sz')stCfg.sz=+t.value;
+    if(t.id==='st_mode')stCfg.mode=t.value;if(t.id==='st_bg')stCfg.bg=t.value;if(t.id==='st_sz')stCfg.sz=+t.value;if(t.id==='st_cards')stCfg.cards=t.checked;
     if(t.id==='st_fu')stCfg.fu=t.checked;if(t.id==='st_chat')stCfg.chat=t.checked;if(t.id==='st_va')stCfg.vA=t.value;if(t.id==='st_rec')stCfg.rec=t.checked;if(t.id==='st_crowd'){stCfg.crowd=t.checked;if(t.checked)crowdInit(stCfg.cvol);else crowdStop()}if(t.id==='st_crowdov')stCfg.crowdOv=t.checked;if(t.id==='st_cvol'){stCfg.cvol=+t.value;if(CROWD.master)CROWD.master.gain.value=stCfg.cvol}if(t.id==='st_vb')stCfg.vB=t.value;if(t.id==='st_overs')stCfg.overs=t.checked;if(t.id==='st_dev')stCfg.dev=t.checked;if(t.id==='st_ov')stCfg.ov=t.checked;
     saveSt();if(needSounds())soundsSub();const L=$('#st_link');if(L)L.value=ovLink();
   }
@@ -1620,8 +1751,8 @@ document.addEventListener('click',async e=>{
     case 'ntw':netsPush({k:'w'});break;
     case 'ntnext':netsPick=false;netsPush({k:'next'});break;
     case 'ntundo':{if(!NETS||!NETS.ev.length)break;NETS.ev.pop();netsPick=false;render();netsSave();break}
-    case 'ntbat':netsPick=false;netsPush({k:'bat',name:v});break;
-    case 'ntbatname':{const n=($('#nt_name').value||'').trim();if(!n){toast('Type a name');break}netsPick=false;netsPush({k:'bat',name:n});break}
+    case 'ntbat':{netsPick=false;netsPush({k:'bat',name:v});const mm=memberByName(v);if(mm)cardQueue(mm.id,'bat');break}
+    case 'ntbatname':{const n=($('#nt_name').value||'').trim();if(!n){toast('Type a name');break}netsPick=false;netsPush({k:'bat',name:n});const mm=memberByName(n);if(mm)cardQueue(mm.id,'bat');break}
     case 'ntpickx':netsPick=false;render();break;
     case 'ntend':{if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again to end';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='End nets session'}},3000);break}
       NETS.ended=Date.now();const done=JSON.parse(JSON.stringify(NETS));NETSUM[done.id]=done;await netsSave();await setLive({mode:null,netsId:null});NETLIST=null;location.hash='netsum-'+done.id;break}
@@ -1650,6 +1781,17 @@ document.addEventListener('click',async e=>{
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
+    case 'cardimp':{let arr;try{arr=JSON.parse($('#cm_cardimp').value)}catch(e){toast('That text isn’t in the right format');break}
+      if(!Array.isArray(arr))arr=[arr];let n=0,a=0;
+      for(const x of arr){if(!x||!x.name)continue;let mem=memberByName(x.name);if(!mem){mem={id:mid(),name:String(x.name).trim(),role:ROLES.includes(x.role)?x.role:'Batter',team:x.team!=null?String(x.team):'both'};CLUB.members.push(mem);a++}
+        if(x.role&&ROLES.includes(x.role))mem.role=x.role;if(x.hand)mem.hand=x.hand;if(x.bowl)mem.bowl=x.bowl;if(x.base)mem.base=Object.assign({},x.base);n++}
+      await clubSave();render();toast(n+' players updated'+(a?', '+a+' added':''));break}
+    case 'cardedit':cardEdit=v;render();setTimeout(()=>{const e=$('#cardedit');if(e)e.scrollIntoView({behavior:'smooth'})},50);break;
+    case 'cardclose':cardEdit=null;render();break;
+    case 'cphotodel':await db.doc('cards/'+v+'/photo').set(null);toast('Photo removed');break;
+    case 'cardprev':{const mem=CLUB.members.find(x=>x.id===v);const o=$('#cardprevout');if(o)o.textContent='Working…';
+      try{const s=await cardPublish(mem);if($('#cardprevout'))$('#cardprevout').innerHTML=`<b>Batting:</b> ${s.bat.m} matches, ${s.bat.r} runs, HS ${s.bat.hs}, avg ${s.bat.avg}, SR ${s.bat.sr}, 50s/100s ${s.bat.f} · <b>Bowling:</b> ${s.bowl.w} wkts, best ${s.bowl.best}, avg ${s.bowl.avg}, econ ${s.bowl.econ}`}catch(e){if($('#cardprevout'))$('#cardprevout').textContent='Could not work out stats'}break}
+    case 'cardnow':cardQueue(v,el.dataset.k||'bat');toast('Card sent to the stream');break;
     case 'spadd':SPON.list.push({id:mid(),name:'New sponsor',pos:SPON.list.some(s=>s.pos==='tl')?'tr':'tl',show:true,banner:false,every:30,col:'#0b3b2c',offer:''});await sponSave();render();break;
     case 'spdemo':SPON.list=JSON.parse(JSON.stringify(SPON_DEMO));await sponSave();render();toast('Test sponsors added');break;
     case 'spdel':{if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='Remove'}},3000);break}SPON.list.splice(+v,1);await sponSave();render();break}
@@ -1688,6 +1830,7 @@ function mkDb(rt){
   return{
     doc:p=>({set:o=>rt.ref(p).set(JSON.parse(JSON.stringify(o))),onSnapshot:(fn,err)=>{const r=rt.ref(p),cb=s=>fn(snap(s));r.on('value',cb,err||(()=>{}));return()=>r.off('value',cb)}}),
     matchesList:fn=>{const q=rt.ref('matches').orderByChild('created').limitToLast(30),cb=s=>{const a=[];s.forEach(c=>{a.push(c.val())});fn(a.reverse())};q.on('value',cb,()=>{});return()=>q.off('value',cb)},
+    get:p=>rt.ref(p).once('value').then(s=>s.val()),
     list:(path,fn)=>{rt.ref(path).on('value',s=>{const a=[];s.forEach(c=>{const v=c.val();if(v)a.push(Object.assign({},v,{id:c.key}))});fn(a)},()=>{})},
     teams:fn=>{rt.ref('teams').on('value',s=>{const a=[];s.forEach(c=>{a.push(Object.assign({id:c.key},c.val()))});fn(a)},()=>{})}
   };
@@ -1710,6 +1853,7 @@ function mkDb(rt){
     else if(first)render();
     else if(view!=='overlay'&&!sheet)onData();
     else if(view==='overlay')ovUpdate();
+    if(view==='overlay')pcardCheck();
   },()=>{ready=true;render()});
   pcSub();
   sponSub();
