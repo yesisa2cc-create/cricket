@@ -358,7 +358,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.13 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.13.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -408,9 +408,10 @@ function rClub(){
   <details style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Paste a list of members</summary>
   <p class="sm">One per line: <code>Name, Role, Team</code>. Role and team are optional, e.g. <code>H Kayani, Batter, 2nd XI</code> or just <code>M Ali</code>. Roles: Batter, All-rounder, Bowler, Wicket-keeper (or BAT, AR, BWL, WK).</p>
   <textarea id="cm_paste" style="min-height:160px"></textarea><div class="row" style="margin-top:8px"><button data-a="cmpaste">Add these members</button></div></details>
-  <details style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Import player card figures (text from Claude)</summary>
+  <details style="margin-top:12px" ${cardImpReport?'open':''}><summary style="font-weight:600;cursor:pointer">Import player card figures (text from Claude)</summary>
   <p class="sm">Paste the import text Claude gives you. Players are matched by name; anyone not in the squad yet is added. Existing photos are kept.</p>
-  <textarea id="cm_cardimp" style="min-height:160px" placeholder='[{"name":"…","base":{…}}]'></textarea><div class="row" style="margin-top:8px"><button data-a="cardimp">Import figures</button></div></details></div></div>`;
+  <textarea id="cm_cardimp" style="min-height:160px" placeholder='[{"name":"…","base":{…}}]'></textarea><div class="row" style="margin-top:8px"><button data-a="cardimp">Import figures</button></div>
+  ${cardImpReport?`<div class="card" style="margin-top:10px"><b>Import result</b>${cardImpReport.first.length?`<p class="sm" style="color:var(--red)"><b>Matched by first name only, please check:</b><br>${cardImpReport.first.map(esc).join('<br>')}</p>`:''}${cardImpReport.added.length?`<p class="sm"><b>Not found in the squad, so added as new members:</b><br>${cardImpReport.added.map(esc).join('<br>')}</p>`:''}<p class="sm mute">Exact name matches: ${cardImpReport.exact.length}</p></div>`:''}</details></div></div>`;
 }
 function leadTag(id){const L=CLUB.lead||{};return CLUB.teams.map((t,j)=>{const x=L[j]||{};return x.c===id?`<div class="sm" style="color:var(--g2);font-weight:700">${esc(t)} captain</div>`:x.vc===id?`<div class="sm mute" style="font-weight:700">${esc(t)} vice-captain</div>`:''}).join('')}
 function roleOf(s){s=String(s||'').trim().toLowerCase();if(!s)return 'Batter';if(/^w|keep/.test(s))return 'Wicket-keeper';if(/^a|all/.test(s))return 'All-rounder';if(/^bo|^bw|bowl/.test(s))return 'Bowler';return 'Batter'}
@@ -938,7 +939,8 @@ function ovLink(){
   return location.origin+location.pathname+'?'+q.toString()+'#overlay';
 }
 /* ---------- Player career cards (MKCC only; match stats only, nets never count) ---------- */
-let CARDS={},cardsSubbed=false,cardEdit=null,STATM=null,STATM_AT=0,cardQ=[],cardBusy=false,pcardSeen=0,pcardT=null;
+const DEF_PHOTO=svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#17324f"/><circle cx="100" cy="78" r="38" fill="#8fa6bf"/><path d="M58 72 Q60 30 100 30 Q140 30 142 72 L150 76 Q150 84 140 84 L60 84 Q50 84 50 76 Z" fill="#0b3b2c"/><rect x="62" y="80" width="76" height="5" fill="#d4af37"/><path d="M30 200 Q32 132 100 128 Q168 132 170 200 Z" fill="#0b3b2c"/><path d="M84 128 L100 150 L116 128" fill="#fff" opacity=".85"/></svg>`);
+let cardImpReport=null,CARDS={},cardsSubbed=false,cardEdit=null,STATM=null,STATM_AT=0,cardQ=[],cardBusy=false,pcardSeen=0,pcardT=null;
 const clubTeam=t=>!!t&&(t.club||new RegExp('\\b('+[CLUB.short,CLUB.name].filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b','i').test(t.name||''));
 const memberByName=n=>{n=String(n||'').trim().toLowerCase();return n?CLUB.members.find(m=>m.name.trim().toLowerCase()===n):null};
 function cardsSub(){if(cardsSubbed||!db)return;cardsSubbed=true;
@@ -972,7 +974,7 @@ function careerOf(mem,ML){
   const n=x=>+x||0;
   R.appR=R.r;R.appB=R.b;R.b+=n(base.b);R.srBase=!!n(base.b);
   R.m+=n(base.m);R.inn+=n(base.inn);R.no+=n(base.no);R.r+=n(base.r);R.f50+=n(base.f50);R.f100+=n(base.f100);
-  if(n(base.hs)>R.hs){R.hs=n(base.hs);R.hsNo=!!base.hsNo}
+  const bhs=parseInt(base.hs,10)||0,bhsNo=!!base.hsNo||/\*/.test(String(base.hs||''));if(bhs>R.hs||(bhs===R.hs&&bhsNo)){R.hs=bhs;R.hsNo=bhsNo}
   const bo=String(base.ov||'').split('.');R.bb+=n(bo[0])*6+n(bo[1]);R.br+=n(base.br);R.bw+=n(base.bw);
   const bb=String(base.best||'').match(/(\d+)\s*[-\/]\s*(\d+)/);if(bb){const x={w:+bb[1],r:+bb[2]};if(!R.best||x.w>R.best.w||(x.w===R.best.w&&x.r<R.best.r))R.best=x}
   return R;
@@ -1022,7 +1024,7 @@ function pcardShow(d,kind){
   const pill=kind==='bowl'?(m.bowl||'BOWLER'):(m.hand||({'Batter':'BATTER','All-rounder':'ALL-ROUNDER','Bowler':'BOWLER','Wicket-keeper':'WICKET-KEEPER'}[m.role]||''));
   const cells=kind==='bowl'?[['MATCHES',s.m],['WICKETS',s.w],['BEST',s.best],['OVERS',s.ov],['AVG',s.avg],['ECON',s.econ]]
     :[['MATCHES',s.m],['RUNS',s.r],['HS',s.hs],['AVG',s.avg],['S/R',s.sr],['50s/100s',s.f]];
-  el.innerHTML=`<div class="pc-l">${d.photo?`<img src="${esc(d.photo)}" alt="">`:`<div class="pc-ini">${esc(ini)}</div>`}<div class="pc-n"><span>${esc(first.toUpperCase())}</span><b>${esc(last.toUpperCase())}</b>${pill?`<i>${esc(String(pill).toUpperCase())}</i>`:''}</div></div>
+  el.innerHTML=`<div class="pc-l"><img src="${esc(d.photo||DEF_PHOTO)}" alt=""><div class="pc-n"><span>${esc(first.toUpperCase())}</span><b>${esc(last.toUpperCase())}</b>${pill?`<i>${esc(String(pill).toUpperCase())}</i>`:''}</div></div>
   <div class="pc-r"><div class="pc-h">${esc(CLUB.short||'CLUB')} CAREER ${kind==='bowl'?'BOWLING':'BATTING'}</div><div class="pc-g">${cells.map(([k,v])=>`<div><span>${k}</span><b>${esc(v==null?'–':String(v))}</b></div>`).join('')}</div></div>`;
   el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(pcardT);pcardT=setTimeout(()=>el.classList.remove('show'),10000);
 }
@@ -1031,7 +1033,7 @@ function cardEditor(){
   const mem=CLUB.members.find(m=>m.id===cardEdit);if(!mem)return '';
   const b=mem.base||{},ph=(CARDS[mem.id]||{}).photo,inp=(k,l,ph2,t)=>`<div><label for="cb_${k}">${l}</label><input id="cb_${k}" data-cb="${k}" ${t?`type="${t}"`:''} value="${esc(b[k]??'')}" placeholder="${esc(ph2||'')}"></div>`;
   return `<div class="card sheet" style="margin-top:14px" id="cardedit"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Player card · ${esc(mem.name)}</h2><button data-a="cardclose">Done</button></div>
-  <div class="row" style="align-items:center;gap:14px;margin-top:12px">${ph?`<img src="${esc(ph)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">`:`<div style="width:96px;height:96px;border-radius:12px;background:#0b3b2c;color:#fff;display:grid;place-items:center;font-weight:800;font-size:28px">${esc(mem.name.split(/\s+/).map(x=>x[0]).join('').slice(0,3).toUpperCase())}</div>`}
+  <div class="row" style="align-items:center;gap:14px;margin-top:12px"><img src="${esc(ph||DEF_PHOTO)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">
    <div class="row"><label class="btn" style="cursor:pointer">${ph?'Change photo':'Add photo'}<input type="file" accept="image/*" data-cphoto="${esc(mem.id)}" style="display:none"></label>${ph?`<button data-a="cphotodel" data-v="${esc(mem.id)}">Remove photo</button>`:''}</div></div>
   <p class="sm mute">Head and shoulders works best. It's cropped square and shrunk automatically. It will appear on the public stream.</p>
   <div class="grid2"><div><label for="cm_hand">Batting</label><select id="cm_hand" data-cmx="hand"><option value="">–</option>${['RHB','LHB'].map(x=>`<option ${mem.hand===x?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -1039,14 +1041,14 @@ function cardEditor(){
   <h3 style="margin:16px 0 4px">Starting figures (optional, e.g. copied from Play-Cricket)</h3>
   <p class="sm mute">Totals up to the date below. Matches in this app after that date are added on top. Leave blank to use this app's matches only.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
-   ${inp('asOf','Figures up to','', 'date')}${inp('m','Matches')}${inp('inn','Innings')}${inp('no','Not outs')}${inp('r','Runs')}${inp('b','Balls faced','for strike rate')}${inp('hs','High score')}${inp('f50','50s')}${inp('f100','100s')}${inp('ov','Overs bowled','e.g. 123.4')}${inp('br','Runs conceded')}${inp('bw','Wickets')}${inp('best','Best bowling','e.g. 5/23')}</div>
+   ${inp('asOf','Figures up to','', 'date')}${inp('m','Matches')}${inp('inn','Innings')}${inp('no','Not outs')}${inp('r','Runs')}${inp('b','Balls faced','for strike rate')}${inp('hs','High score','e.g. 98*')}${inp('f50','50s')}${inp('f100','100s')}${inp('ov','Overs bowled','e.g. 123.4')}${inp('br','Runs conceded')}${inp('bw','Wickets')}${inp('best','Best bowling','e.g. 5/23')}</div>
   <div class="row" style="margin-top:12px"><button class="pri" data-a="cardprev" data-v="${esc(mem.id)}">Preview stats</button><span id="cardprevout" class="sm"></span></div></div>`;
 }
 
 function cropSquare(file,size){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=Math.min(im.width,im.height),sx=(im.width-s)/2,sy=Math.max(0,(im.height-s)*0.25);const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(im,sx,sy,s,s,0,0,size,size);let u=c.toDataURL('image/webp',.82);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/jpeg',.85);res(u)};im.src=fr.result};fr.readAsDataURL(file)})}
 /* ---------- Sponsors: corner logos + offer banners ---------- */
 let sponErr=false,sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
-const svgURL=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+function svgURL(s){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
 const SPON_DEMO=[
  {id:'demo-boss',name:'Boss Pizza',pos:'tl',show:true,banner:true,every:30,col:'#c0392b',offer:'🍕 Boss Pizza · 2 large pizzas for £20 on match days · Order now',
   logo:svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect x="2" y="2" width="236" height="116" rx="20" fill="#111" stroke="#e74c3c" stroke-width="4"/><path d="M28 34 L78 34 L53 90 Z" fill="#f1c40f" stroke="#e67e22" stroke-width="4" stroke-linejoin="round"/><circle cx="46" cy="46" r="5" fill="#c0392b"/><circle cx="60" cy="44" r="5" fill="#c0392b"/><circle cx="54" cy="62" r="5" fill="#c0392b"/><text x="92" y="66" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="42" textLength="130" lengthAdjust="spacingAndGlyphs" fill="#fff">BOSS</text><text x="94" y="94" font-family="Arial,sans-serif" font-weight="700" font-size="22" letter-spacing="6" fill="#e74c3c">PIZZA</text></svg>`)},
@@ -1783,9 +1785,14 @@ document.addEventListener('click',async e=>{
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
     case 'cardimp':{let arr;try{arr=JSON.parse($('#cm_cardimp').value)}catch(e){toast('That text isn’t in the right format');break}
       if(!Array.isArray(arr))arr=[arr];let n=0,a=0;
-      for(const x of arr){if(!x||!x.name)continue;let mem=memberByName(x.name);if(!mem){mem={id:mid(),name:String(x.name).trim(),role:ROLES.includes(x.role)?x.role:'Batter',team:x.team!=null?String(x.team):'both'};CLUB.members.push(mem);a++}
+      const rep2={exact:[],first:[],added:[]};
+      for(const x of arr){if(!x||!x.name)continue;let mem=memberByName(x.name);
+        if(mem)rep2.exact.push(mem.name);
+        else{const fn=String(x.name).trim().split(/\s+/)[0].toLowerCase(),c=CLUB.members.filter(m=>m.name.trim().split(/\s+/)[0].toLowerCase()===fn);
+          if(c.length===1){mem=c[0];rep2.first.push(x.name+' → '+mem.name)}}
+        if(!mem){mem={id:mid(),name:String(x.name).trim(),role:ROLES.includes(x.role)?x.role:'Batter',team:x.team!=null?String(x.team):'both'};CLUB.members.push(mem);a++;rep2.added.push(mem.name)}
         if(x.role&&ROLES.includes(x.role))mem.role=x.role;if(x.hand)mem.hand=x.hand;if(x.bowl)mem.bowl=x.bowl;if(x.base)mem.base=Object.assign({},x.base);n++}
-      await clubSave();render();toast(n+' players updated'+(a?', '+a+' added':''));break}
+      await clubSave();cardImpReport=rep2;render();toast(n+' players updated'+(a?', '+a+' added':''));break}
     case 'cardedit':cardEdit=v;render();setTimeout(()=>{const e=$('#cardedit');if(e)e.scrollIntoView({behavior:'smooth'})},50);break;
     case 'cardclose':cardEdit=null;render();break;
     case 'cphotodel':await db.doc('cards/'+v+'/photo').set(null);toast('Photo removed');break;
