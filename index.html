@@ -334,7 +334,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.10.4 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.11 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -805,7 +805,70 @@ function hlText(chapters){
   L.forEach(h=>{const d=h.t-base;if(d-last>=10000){out.push(`${clock(d)} ${h.k} – ${h.x}${h.o?' ('+h.o+')':''}`);last=d}});
   return out.join('\n');
 }
+/* ---------- highlights: choose a match, or search all recent matches ---------- */
+let hlSrc='',hlA={bt:'',bw:'',ty:'',ms:[]};
+const ytId=u=>{u=String(u||'');const m=u.match(/(?:youtu\.be\/|[?&]v=|\/live\/|\/shorts\/|\/embed\/)([\w-]{11})/);return m?m[1]:''};
+const ytAt=(u,ms)=>{const id=ytId(u);return id?`https://youtu.be/${id}?t=${Math.max(0,Math.floor(ms/1000))}`:''};
+function matchYt(m){if(!m)return'';if(m.yt)return m.yt;const f=m.fixtureId&&FIX.find(x=>x.id===m.fixtureId);return f&&f.yt||''}
+function hlMatches(){const L=matches.slice();if(match&&!L.find(x=>x.id===match.id))L.unshift(match);return L.sort((a,b)=>(b.created||0)-(a.created||0))}
+function inMatch(m,fn){const m0=match,s0=S;match=m;S=compute(m);try{return fn()}finally{match=m0;S=s0}}
+const mDate=m=>new Date(m.created||0).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const mLabel=m=>`${mDate(m)} · ${m.title||(m.teams||[]).map(t=>t.name).join(' v ')}`;
+function hlPick(){
+  if(pastBar)return '';
+  const L=hlMatches();
+  return `<div class="card" style="margin-bottom:14px"><label for="hl_src" style="margin-top:0">Show highlights for</label><select id="hl_src">
+  <option value="" ${hlSrc===''?'selected':''}>Live match${match?' · '+esc(mLabel(match)):''}</option>
+  <option value="all" ${hlSrc==='all'?'selected':''}>A batter or bowler, across matches</option>
+  <optgroup label="Recent matches">${L.map(m=>`<option value="${esc(m.id)}" ${hlSrc===m.id?'selected':''}>${esc(mLabel(m))}</option>`).join('')}</optgroup></select>
+  ${hlSrc!=='all'&&match?`<label for="hl_yt">YouTube video for this match (makes the times clickable)</label><input id="hl_yt" value="${esc(matchYt(match))}" placeholder="https://youtube.com/live/…">`:''}</div>`;
+}
+function hlAllItems(){
+  const out=[];
+  for(const m of hlMatches()){
+    inMatch(m,()=>{const base=hlBase(),yt=matchYt(m);
+      for(const h of hlItems()){if(h.ty==='IE')continue;
+        const pn=k=>{if(!k)return '';const [t,p]=k.split(':').map(Number);return (nm(t,p)||'').trim()};
+        out.push(Object.assign({},h,{mid:m.id,mlabel:mLabel(m),rel:h.t-base,yt,btn:pn(h.bt),bwn:pn(h.bw),team:h.tm!=null?tn(h.tm):''}))}});
+  }
+  return out;
+}
+const hlPlayerOk=h=>(!hlA.bt||h.btn.toLowerCase()===hlA.bt)&&(!hlA.bw||h.bwn.toLowerCase()===hlA.bw);
+const hlAllFilter=L=>L.filter(h=>(!hlA.ms.length||hlA.ms.includes(h.mid))&&(!hlA.bt||h.btn.toLowerCase()===hlA.bt)&&(!hlA.bw||h.bwn.toLowerCase()===hlA.bw)&&(!hlA.ty||h.ty===hlA.ty||(hlA.ty==='B'&&(h.ty==='4'||h.ty==='6'))));
+function hlAllText(){return hlAllFilter(hlAllItems()).map(h=>`${h.mlabel}  ${clock(h.rel)}  ${h.k} – ${h.x}${h.yt?'  '+ytAt(h.yt,h.rel):''}`).join('\n')}
+function rHlAll(){
+  const all=hlAllItems(),L=hlAllFilter(all);
+  const names=key=>{const m=new Map();all.forEach(h=>{const n=h[key];if(n&&!/^Player \d+$/.test(n))m.set(n.toLowerCase(),n)});return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1]))};
+  const opt=(v,t,cur)=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(t)}</option>`;
+  const T=[['','All'],['B','4s & 6s'],['4','4s'],['6','6s'],['W','Wickets'],['MS','50s & 100s'],['MK','Marked']];
+  const groups=[];L.forEach(h=>{let g=groups.find(x=>x.mid===h.mid);if(!g){g={mid:h.mid,label:h.mlabel,yt:h.yt,items:[]};groups.push(g)}g.items.push(h)});
+  const pm=new Map();all.filter(hlPlayerOk).forEach(h=>{const g=pm.get(h.mid)||{label:h.mlabel,n:0};g.n++;pm.set(h.mid,g)});
+  const mlist=hlMatches().filter(m=>pm.has(m.id));
+  app.innerHTML=head('<h1 style="color:#fff">Highlights</h1>')+`<div class="band">${hlPick()}<div class="card"><h2>Player highlights</h2>
+  <p class="sm mute" style="margin-top:0">1. Choose a batter or a bowler. 2. Tick the matches (or leave all). 3. Pick the type.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+   <div><label for="hla_bt" style="margin-top:0">Batter</label><select id="hla_bt"><option value="">Any batter</option>${names('btn').map(([k,n])=>opt(k,n,hlA.bt)).join('')}</select></div>
+   <div><label for="hla_bw" style="margin-top:0">Bowler</label><select id="hla_bw"><option value="">Any bowler</option>${names('bwn').map(([k,n])=>opt(k,n,hlA.bw)).join('')}</select></div></div>
+  <h3 style="margin:14px 0 6px">Matches</h3>
+  <div class="row" style="gap:6px;margin-bottom:6px"><button data-a="hlams" data-v="all" class="${hlA.ms.length?'':'on'}" style="min-height:36px">All matches</button><span class="sm mute">or tick one or more:</span></div>
+  <div style="max-height:240px;overflow:auto;border:1px solid var(--line,#ccd);border-radius:10px;padding:4px 10px">${mlist.map(m=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:6px 0"><input type="checkbox" data-hlm="${esc(m.id)}" ${hlA.ms.includes(m.id)?'checked':''} style="width:20px;min-height:20px"> <span style="flex:1">${esc(mLabel(m))}</span><span class="sm mute">${pm.get(m.id).n}</span></label>`).join('')||'<p class="sm mute">No matches with highlights for this player.</p>'}</div>
+  <h3 style="margin:14px 0 6px">Type</h3>
+  <div class="row" style="gap:6px;margin-bottom:10px">${T.map(([v,t])=>`<button data-a="hlaty" data-v="${v}" class="${hlA.ty===v?'on':''}" style="min-height:38px;padding:0 12px">${t}</button>`).join('')}</div>
+  <p class="sm mute">Tip: Bowler + Wickets gives every wicket that bowler took. Players are matched by name, so keep names spelled the same (the Club squad helps).</p>
+  <div class="row" style="margin:12px 0 10px"><button class="pri" data-a="hlacopy">Copy list</button>${hlA.bt||hlA.bw||hlA.ty||hlA.ms.length?'<button data-a="hlaclear">Clear filters</button>':''}<span class="sm mute">${L.length} of ${all.length} moments · ${groups.length} match${groups.length===1?'':'es'}</span></div>
+  ${groups.map(g=>`<h3 style="margin:16px 0 4px">${esc(g.label)}</h3>${g.yt?'':'<p class="sm mute" style="margin:0">No YouTube link saved for this match: pick it in the list above and paste the video link to make times clickable.</p>'}
+  <ul class="hl">${g.items.map(h=>{const u=g.yt&&ytAt(g.yt,h.rel);return `<li><span class="ts">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${clock(h.rel)}</a>`:clock(h.rel)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s||'')})</span></li>`}).join('')}</ul>`).join('')||`<p class="mute">${all.length?'Nothing matches these filters.':'No highlights in recent matches yet.'}</p>`}
+  <textarea id="cp" style="display:none;margin-top:10px" readonly></textarea></div></div>`;
+}
 function rHl(){
+  if(!pastBar){
+    if(hlSrc==='all'){rHlAll();return}
+    if(hlSrc){const m=hlMatches().find(x=>x.id===hlSrc);if(m){inMatch(m,rHlOne);return}hlSrc=''}
+  }
+  if(!match){app.innerHTML=head('<h1 style="color:#fff">Highlights</h1>')+`<div class="band">${hlPick()}<p class="mute">No live match. Pick a match above.</p></div>`;return}
+  rHlOne();
+}
+function rHlOne(){
   const all=hlItems(),L=hlFilter(all),base=hlBase();
   const pname=k=>{const [t,p]=k.split(':').map(Number);return nm(t,p)+' ('+(match.teams[t].short||tn(t))+')'};
   const uniq=(key)=>[...new Set(all.map(h=>h[key]).filter(v=>v!=null))];
@@ -815,7 +878,7 @@ function rHl(){
   const bowlSel=uniq('bw').map(k=>[k,pname(k)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>opt(k,n,hlF.bw)).join('');
   const T=[['','All'],['B','4s & 6s'],['4','4s'],['6','6s'],['W','Wickets'],['MS','50s & 100s'],['MK','Marked']];
   const active=hlF.tm!==''||hlF.bt||hlF.bw||hlF.ty;
-  app.innerHTML=head(liveLine())+`<div class="band"><div class="card"><h2>Highlights log</h2>
+  app.innerHTML=head(liveLine())+`<div class="band">${hlPick()}<div class="card"><h2>Highlights log</h2>
   <p class="sm mute">${hlStart()?'Times are from when you tapped “Stream is live now”, so they match the YouTube video.':'Stream start not marked, so times run from the first ball. Tap “Stream is live now” on the score screen next time.'}</p>
   <div class="row" style="margin-bottom:12px;align-items:center"><label for="hllead" style="margin:0">Start each clip</label><input id="hllead" type="number" min="0" max="120" step="5" inputmode="numeric" value="${hlLead}" style="width:90px"><span class="sm">seconds before it was scored</span></div>
   <div class="row" style="margin-bottom:8px;align-items:center"><label for="hlleadpc" style="margin:0">Play-Cricket moments: start</label><input id="hlleadpc" type="number" min="0" max="300" step="5" inputmode="numeric" value="${hlLeadPc}" style="width:90px"><span class="sm">seconds earlier (extra, for the sync delay)</span></div>
@@ -827,7 +890,7 @@ function rHl(){
    <div><label for="hl_bt" style="margin-top:0">Batter</label><select id="hl_bt"><option value="">All batters</option>${batSel}</select></div>
    <div><label for="hl_bw" style="margin-top:0">Bowler</label><select id="hl_bw"><option value="">All bowlers</option>${bowlSel}</select></div></div>
   <div class="row" style="margin:12px 0 10px"><button class="pri" data-a="copy" data-v="ch">Copy as YouTube chapters</button><button data-a="copy" data-v="all">Copy ${active?'filtered':'full'} list</button>${active?'<button data-a="hlclear">Clear filters</button>':''}<span class="sm mute">${L.length} of ${all.length} moments</span></div>
-  <ul class="hl">${L.map(h=>`<li><span class="ts">${clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s)})</span></li>`).join('')||`<li class="mute">${all.length?'Nothing matches these filters.':'Boundaries, wickets and milestones will appear here as you score.'}</li>`}</ul>
+  <ul class="hl">${L.map(h=>{const u=ytAt(matchYt(match),h.t-base);return `<li><span class="ts">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${clock(h.t-base)}</a>`:clock(h.t-base)}</span><b>${h.k}</b> – ${esc(h.x)} <span class="mute sm">(${h.o?esc(h.o)+' ov, ':''}${esc(h.s)})</span></li>`}).join('')||`<li class="mute">${all.length?'Nothing matches these filters.':'Boundaries, wickets and milestones will appear here as you score.'}</li>`}</ul>
   <p class="sm mute">YouTube chapters need the first entry at 0:00, at least three entries and 10 seconds between them; the copy follows those rules. Copies use the current filter, so you can grab one player's moments for a reel.</p>
   <textarea id="cp" style="display:none;margin-top:10px" readonly></textarea></div></div>`;
 }
@@ -1406,6 +1469,10 @@ document.addEventListener('change',e=>{
   if(t.dataset.cm){const m=CLUB.members[+t.dataset.i];if(m){const k=t.dataset.cm,v=t.value.trim();if(k==='name'&&!v){t.value=m.name}else{m[k]=v;clubSave()}}}
   if(t.dataset.lead){const [ti,r]=t.dataset.lead.split(':');CLUB.lead=CLUB.lead||{};CLUB.lead[ti]=Object.assign({},CLUB.lead[ti]);CLUB.lead[ti][r]=t.value||null;
     if(t.value){const o=r==='c'?'vc':'c';if(CLUB.lead[ti][o]===t.value)CLUB.lead[ti][o]=null}clubSave();render()}
+  if(t.id==='hl_src'){hlSrc=t.value;hlF={tm:'',bt:'',bw:'',ty:''};render()}
+  if(t.id==='hla_bt'){hlA.bt=t.value;hlA.ms=[];render()}if(t.id==='hla_bw'){hlA.bw=t.value;hlA.ms=[];render()}if(t.dataset.hlm){const id=t.dataset.hlm;hlA.ms=t.checked?[...new Set([...hlA.ms,id])]:hlA.ms.filter(x=>x!==id);render()}
+  if(t.id==='hl_yt'){const m=(hlSrc&&hlSrc!=='all')?hlMatches().find(x=>x.id===hlSrc):match;const u=t.value.trim();
+    if(u&&!ytId(u)){toast('That doesn’t look like a YouTube video link')}else if(m){m.yt=u;db.doc('matches/'+m.id+'/yt').set(u||null).then(()=>{toast(u?'YouTube link saved':'Link removed');render()},()=>toast('Could not save'))}}
   if(t.id==='hl_tm'){hlF.tm=t.value;render()}if(t.id==='hl_bt'){hlF.bt=t.value;render()}if(t.id==='hl_bw'){hlF.bw=t.value;render()}
   if(t.id==='hlleadpc'){const v=Math.max(0,Math.min(300,parseInt(t.value,10)||0));hlLeadPc=v;try{localStorage.setItem('hlleadpc',String(v))}catch(x){}render()}
   if(t.id==='hllead'){const v=Math.max(0,Math.min(120,parseInt(t.value,10)||0));hlLead=v;try{localStorage.setItem('hllead',String(v))}catch(x){}render()}
@@ -1505,7 +1572,11 @@ document.addEventListener('click',async e=>{
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
-    case 'copy':{const txt=isPast()?withPast(()=>hlText(v==='ch')):hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
+    case 'hlaty':hlA.ty=v;render();break;
+    case 'hlaclear':hlA={bt:'',bw:'',ty:'',ms:[]};render();break;
+    case 'hlams':hlA.ms=[];render();break;
+    case 'hlacopy':{const txt=hlAllText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
+    case 'copy':{const sm=hlSrc&&hlSrc!=='all'&&!isPast()&&hlMatches().find(x=>x.id===hlSrc);const txt=isPast()?withPast(()=>hlText(v==='ch')):sm?inMatch(sm,()=>hlText(v==='ch')):hlText(v==='ch');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){const ta=$('#cp');ta.style.display='';ta.value=txt;ta.select();toast('Select all and copy')}break}
     case 'studiowho':studioWho=v;render();break;
     case 'recstart':recStart(el.dataset.c,el.dataset.x==='1');break;
     case 'recstop':if(REC.mr)REC.mr.stop();break;
