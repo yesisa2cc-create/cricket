@@ -140,7 +140,7 @@ const nm=(t,p)=>nmm(match,t,p);
 const tn=t=>match.teams[t].name;
 const sr=(r,b)=>b?(r*100/b).toFixed(1):'–';
 const rr=(r,lb)=>lb?(r*6/lb).toFixed(2):'0.00';
-const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)};
+const toast=(t,ms)=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),ms||2600)};
 const OUTNB=['run out','retired hurt','retired out'];
 
 /* ---------- scoring engine: replays the event log ---------- */
@@ -276,7 +276,7 @@ function privSub(){// needs sign-in: squads, club members, relay address
   clubSub();
   db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{});
 }
-function onData(){if(['new','dls','sounds','club','fixtures','nets'].includes(view))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
+function onData(){if(['new','dls','sounds','club','fixtures','nets'].includes(view)||view.startsWith('netsum-'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
 /* ---------- views ---------- */
 function nav(){
@@ -290,6 +290,7 @@ function render(){
   if(!ready||!authReady){return}
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
+  if(view.startsWith('netsum-')){rNetSum(view.slice(7));return}
   ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
@@ -333,7 +334,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a></p>
-    <p class="sm mute">Version 1.10.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.10.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1247,7 +1248,7 @@ const netsOn=()=>live.mode==='nets'&&!!live.netsId;
 function netsSubTo(id){
   if(id===netsId)return;
   if(netsUnsub){netsUnsub();netsUnsub=null}
-  netsId=id||null;NETS=null;netsSeen=-1;
+  netsId=id||null;if(!(NETS&&NETS.id===id))NETS=null;netsSeen=-1;
   if(!id){if(view==='nets')render();else if(view==='overlay')ovUpdate();return}
   netsUnsub=db.doc('nets/'+id).onSnapshot(s=>{
     const d=s.exists?JSON.parse(JSON.stringify(s.data()||{})):null;
@@ -1255,7 +1256,7 @@ function netsSubTo(id){
     NETS=d;
     if(view==='nets'&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))render();
     else if(view==='overlay')ovUpdate();
-  },()=>{});
+  },e=>{if(view!=='overlay')toast('Nets can’t be read: add the "nets" read rule in Firebase (Realtime Database → Rules)',8000)});
 }
 function netsCompute(N){
   const R={bats:[],cur:null,feed:[],total:0,balls:0};
@@ -1280,6 +1281,32 @@ function netsTicker(){const want=NETS&&NETS.mins>0&&!NETS.ended&&(view==='nets'|
     else if(view==='nets'){const el=$('#ntimer');if(el&&l!=null){el.textContent=l>0?mmss(l):'TIME UP';el.style.color=l>0?(l<60?'var(--red)':''):'var(--red)'}}
     else{clearInterval(netsTick);netsTick=null}},1000);
   if(!want&&netsTick){clearInterval(netsTick);netsTick=null}}
+function netsAgg(R){
+  const m=new Map();
+  for(const b of R.bats){const k=b.name.trim().toLowerCase();let a=m.get(k);if(!a){a={name:b.name.trim(),turns:0,r:0,b:0,f4:0,f6:0,outs:0,cur:false};m.set(k,a)}
+    a.turns++;a.r+=b.r;a.b+=b.b;a.f4+=b.f4;a.f6+=b.f6;a.outs+=b.outs||(b.out?1:0);if(b===R.cur)a.cur=true}
+  return [...m.values()];
+}
+function netsTable(R,sort){
+  let A=netsAgg(R);if(sort)A=A.sort((x,y)=>y.r-x.r||x.b-y.b);
+  return `<div class="scroll"><table><thead><tr><th>Batter</th><th class="r">R</th><th class="r">B</th><th class="r">4s</th><th class="r">6s</th><th class="r">Out</th><th class="r">SR</th></tr></thead><tbody>
+  ${A.map(a=>`<tr><td>${esc(a.name)}${a.cur?' <b style="color:var(--g2)">*</b>':''}${a.turns>1?` <span class="sm mute">${a.turns} turns</span>`:''}</td><td class="r"><b>${a.r}</b></td><td class="r">${a.b}</td><td class="r">${a.f4}</td><td class="r">${a.f6}</td><td class="r">${a.outs}</td><td class="r">${a.b?(a.r*100/a.b).toFixed(0):'–'}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">Nobody yet.</td></tr>'}
+  </tbody></table></div>`;
+}
+function netsText(N){
+  const R=netsCompute(N),A=netsAgg(R).sort((x,y)=>y.r-x.r||x.b-y.b);
+  return `${N.title||'Nets'}\n`+A.map(a=>`${a.name}: ${a.r} (${a.b})${a.f4||a.f6?`, ${a.f4}x4 ${a.f6}x6`:''}, out ${a.outs}, SR ${a.b?(a.r*100/a.b).toFixed(0):'-'}`).join('\n')+`\n${R.balls} balls, ${R.total} runs`;
+}
+let NETLIST=null,NETSUM={};
+function rNetSum(id){
+  const N=(NETS&&NETS.id===id)?NETS:NETSUM[id];
+  if(!N){app.innerHTML=head('<h1 style="color:#fff">Nets summary</h1>')+'<div class="band"><p class="mute">Loading…</p></div>';
+    db.doc('nets/'+id).onSnapshot(s=>{const d=s.exists?JSON.parse(JSON.stringify(s.data()||{})):null;if(d){d.ev=Array.isArray(d.ev)?d.ev.filter(Boolean):Object.values(d.ev||{});NETSUM[id]=d;if(view==='netsum-'+id)render()}},()=>toast('Could not load this session'));return}
+  const R=netsCompute(N);R.cur=null;
+  app.innerHTML=head(`<h1 style="color:#fff">${esc(N.title||'Nets')}</h1><p style="color:#cfe3d8;margin:0">${esc(new Date(N.created).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))} · ${netsAgg(R).length} batters · ${R.balls} balls · ${R.total} runs</p>`)+`<div class="band">
+  <div class="card"><h3>Summary</h3>${netsTable(R,true)}<p class="sm mute" style="margin-bottom:0">Batters who batted more than once are added together. Out = times dismissed.</p></div>
+  <div class="row" style="margin-top:14px"><button class="pri" data-a="ntcopy" data-v="${esc(N.id)}">Copy for WhatsApp</button><a class="btn" href="#nets">Nets</a><a class="btn" href="#home">Home</a></div></div>`;
+}
 async function netsSave(){try{await db.doc('nets/'+NETS.id).set(JSON.parse(JSON.stringify(NETS)))}catch(e){toast(/PERMISSION/i.test(String(e&&(e.code||e.message)))?'Only signed-in scorers can score.':'Could not save')}}
 function netsPush(e){if(!NETS)return;e.t=Date.now();NETS.ev.push(e);render();netsSave()}
 function netsPicker(){
@@ -1298,7 +1325,9 @@ function rNets(){
     app.innerHTML=hd+`<div class="band"><div class="card"><label for="nt_title">Session name</label><input id="nt_title" value="Nets · ${esc(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))}">
     <label for="nt_mins">Minutes per batter (optional)</label><input id="nt_mins" type="number" min="0" max="120" placeholder="e.g. 15, or leave blank for no timer">
     <div class="row" style="margin-top:12px"><button class="pri" data-a="ntstart">Start nets session</button><a class="btn" href="#home">Cancel</a></div>
-    <p class="sm mute">The stream overlay switches to nets as soon as you start. Starting a new match or tapping Make live switches it back.</p></div></div>`;return}
+    <p class="sm mute">The stream overlay switches to nets as soon as you start. Starting a new match or tapping Make live switches it back.</p></div>
+    <div class="card list" style="margin-top:14px"><h3>Past nets sessions</h3>${NETLIST?NETLIST.map(n=>`<div class="item"><div><b>${esc(n.title||'Nets')}</b><br><span class="sm mute">${esc(new Date(n.created).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))}</span></div><a class="btn" href="#netsum-${esc(n.id)}">Summary</a></div>`).join('')||'<p class="mute">None yet.</p>':'<p class="mute">Loading…</p>'}</div></div>`;
+    if(!NETLIST)db.list('nets',a=>{NETLIST=a.filter(n=>n.created).sort((x,y)=>y.created-x.created).slice(0,30);if(view==='nets')render()});return}
   const R=netsCompute(NETS),c=R.cur;
   const dots=(c?c.balls:[]).slice(-6).map(s=>`<span class="${s==='4'?'c4':s==='6'?'c6':s==='W'?'cW':''}" style="display:inline-grid;place-items:center;min-width:34px;height:34px;border-radius:17px;margin:2px;font-weight:700;background:${s==='4'?'var(--g2)':s==='6'?'#2e86de':s==='W'?'var(--red)':'light-dark(#e3e8e5,#2a3530)'};color:${/[46W]/.test(s)?'#fff':'inherit'}">${s}</span>`).join('');
   app.innerHTML=hd+`<div class="band">
@@ -1311,9 +1340,7 @@ function rNets(){
   <p class="sm mute" style="margin:8px 0 0">Out adds a wicket and the batter carries on. Next batter ends their turn.</p><div></div></div>`:''}
   ${!c||netsPick?netsPicker():''}
   ${!c&&!netsPick&&NETS.ev.length?`<div class="row" style="margin-top:8px"><button data-a="ntundo">Undo</button></div>`:''}
-  <div class="card" style="margin-top:12px"><h3>Batters</h3><div class="scroll"><table><thead><tr><th>Batter</th><th class="r">R</th><th class="r">B</th><th class="r">4s</th><th class="r">6s</th><th class="r">Out</th><th class="r">SR</th></tr></thead><tbody>
-  ${R.bats.map(b=>`<tr><td>${esc(b.name)}${b===c?' <b style="color:var(--g2)">*</b>':''}</td><td class="r"><b>${b.r}</b></td><td class="r">${b.b}</td><td class="r">${b.f4}</td><td class="r">${b.f6}</td><td class="r">${b.outs||(b.out?1:0)}</td><td class="r">${b.b?(b.r*100/b.b).toFixed(0):'–'}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">Nobody yet.</td></tr>'}
-  </tbody></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>Batters</h3>${netsTable(R)}</div>
   <div class="row" style="margin-top:14px"><button data-a="ntend">End nets session</button></div></div>`;
 }
 /* overlay */
@@ -1441,8 +1468,9 @@ document.addEventListener('click',async e=>{
     case 'pcadopt':{const d=PC.data,ci=d&&d.inns&&d.inns[d.cur];if(!ci)break;push({k:'setinn',runs:ci.runs,wkts:ci.wkts,lb:ballsOf(ci.overs),t:now});await setLive({pcMode:'score'});pcStop();toast('Innings total copied from Play-Cricket');break}
     case 'pcworker':{const u=($('#pc_worker').value||'').trim();if(u&&!/^https:\/\//.test(u)){toast('The address should start with https://');break}try{await db.doc('settings/pc').set({worker:u});PC.cfg.worker=u;toast('Saved')}catch(x){toast('Could not save')}break}
     case 'ntstart':{const id='n'+Date.now().toString(36);NETS={id,title:($('#nt_title').value||'').trim()||'Nets',created:Date.now(),mins:Math.max(0,Math.min(120,parseInt($('#nt_mins').value,10)||0)),ev:[]};netsPick=false;
-      try{await db.doc('nets/'+id).set(NETS);await setLive({mode:'nets',netsId:id});netsSubTo(id)}catch(e){toast('Could not start')}render();break}
+      try{await db.doc('nets/'+id).set(NETS);netsSubTo(id);await setLive({mode:'nets',netsId:id})}catch(e){toast('Could not start the session: '+(e&&(e.code||e.message)||e),8000)}render();break}
     case 'ntball':netsPush({k:'ball',r:+v});break;
+    case 'ntcopy':{const N=(NETS&&NETS.id===v)?NETS:NETSUM[v];if(!N)break;try{await navigator.clipboard.writeText(netsText(N));toast('Copied. Paste it into WhatsApp')}catch(e){toast('Could not copy')}break}
     case 'ntw':netsPush({k:'w'});break;
     case 'ntnext':netsPick=false;netsPush({k:'next'});break;
     case 'ntundo':{if(!NETS||!NETS.ev.length)break;NETS.ev.pop();netsPick=false;render();netsSave();break}
@@ -1450,7 +1478,7 @@ document.addEventListener('click',async e=>{
     case 'ntbatname':{const n=($('#nt_name').value||'').trim();if(!n){toast('Type a name');break}netsPick=false;netsPush({k:'bat',name:n});break}
     case 'ntpickx':netsPick=false;render();break;
     case 'ntend':{if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again to end';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='End nets session'}},3000);break}
-      NETS.ended=Date.now();await netsSave();await setLive({mode:null,netsId:null});toast('Nets session ended');location.hash='home';break}
+      NETS.ended=Date.now();const done=JSON.parse(JSON.stringify(NETS));NETSUM[done.id]=done;await netsSave();await setLive({mode:null,netsId:null});NETLIST=null;location.hash='netsum-'+done.id;break}
     case 'clsave':{CLUB.name=$('#cl_name').value.trim()||CLUB.name;CLUB.short=($('#cl_short').value.trim()||CLUB.short).toUpperCase();CLUB.col=$('#cl_col').value;const ts=$('#cl_teams').value.split(',').map(s=>s.trim()).filter(Boolean);if(ts.length)CLUB.teams=ts;await clubSave();toast('Saved');render();break}
     case 'cmadd':{const n=$('#cm_name').value.trim();if(!n){toast('Type a name');break}if(CLUB.members.some(m=>m.name.toLowerCase()===n.toLowerCase())){toast('Already in the squad');break}CLUB.members.push({id:mid(),name:n,role:$('#cm_role').value,team:$('#cm_team').value});await clubSave();render();const f=$('#cm_name');if(f)f.focus();break}
     case 'cmdel':{const m=CLUB.members[+v];if(!m)break;CLUB.members.splice(+v,1);for(const j in (CLUB.lead||{})){const L=CLUB.lead[j]||{};if(L.c===m.id)L.c=null;if(L.vc===m.id)L.vc=null}await clubSave();render();toast('Removed '+m.name);break}
