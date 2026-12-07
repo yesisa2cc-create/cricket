@@ -1727,7 +1727,7 @@ let pmBlob=null,pmTried=false,pmT=[],pmLive=null,pmLast=0;
 async function pmPlay(){
   const w=document.querySelector('#ovtitle .pmw');if(!w)return;pmLast=Date.now();
   pmT.forEach(clearTimeout);pmT=[];w.classList.remove('p1','p2','p3');void w.offsetWidth;
-  if(!pmTried){pmTried=true;try{const r=await fetch('intro-logo.webp',{cache:'force-cache'});if(r.ok)pmBlob=await r.blob()}catch(e){}}
+  if(!pmTried){pmTried=true;for(const fn of ['intro-logo.webp','intro-logo.webp.mp4']){try{const r=await fetch(fn,{cache:'force-cache'});if(r.ok){const buf=await r.arrayBuffer();const h=new Uint8Array(buf.slice(0,12));if(String.fromCharCode(...h.slice(8,12))==='WEBP'){pmBlob=new Blob([buf],{type:'image/webp'});break}}}catch(e){}}}
   const a=w.querySelector('.pm-anim');
   if(!pmBlob||!a){w.classList.add('p2','p3');return}
   if(a.dataset.u)URL.revokeObjectURL(a.dataset.u);const u=URL.createObjectURL(pmBlob);a.dataset.u=u;a.src=u;
