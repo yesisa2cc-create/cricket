@@ -359,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.14.4 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.15 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1164,11 +1164,11 @@ function lgH2H(oppName){
     let S2;try{S2=compute(m)}catch(e){continue}out.push({id:m.id,date:mDate(m),res:S2.result||'Not finished',title:m.title})}
   return out;
 }
-function lgGuide(t){
-  const {s,lbl}=lgSeason(t),G=[];const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w);
+function lgGuideS(t,s,lbl,noTeam){
+  const G=[];const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w);
   const tr=bats.reduce((a,b)=>a+b.r,0),tw=bowls.reduce((a,b)=>a+b.w,0);
   if(bats.length>=2&&tr>0){const sh=Math.round((bats[0].r+bats[1].r)*100/tr);if(sh>=40)G.push(`Their batting leans on <b>${esc(bats[0].n)}</b> and <b>${esc(bats[1].n)}</b> (${sh}% of their runs ${lbl}). Getting those two early is the key.`)}
-  const ls0=lgLast(lgKey(t.name),(LG.divs[t.div]||{}).name);if(ls0){if(ls0.move==='Promoted'&&ls0.pos<=2)G.push(`Promoted as ${ls0.pos===1?'champions':'runners-up'} from Div ${esc(ls0.div)}: expect a confident side.`);else if(ls0.move==='Relegated')G.push(`Relegated from Div ${esc(ls0.div)}: used to a higher standard, so don't underestimate them.`);else if(ls0.move==='Same tier'&&ls0.pos<=3)G.push(`Finished ${ord(ls0.pos)} at this level last season.`);else if(ls0.move==='Same tier'&&ls0.pos>=ls0.n-1)G.push(`Finished ${ord(ls0.pos)} of ${ls0.n} last season and stayed up.`)}
+  const ls0=noTeam?null:lgLast(lgKey(t.name),(LG.divs[t.div]||{}).name);if(ls0){if(ls0.move==='Promoted'&&ls0.pos<=2)G.push(`Promoted as ${ls0.pos===1?'champions':'runners-up'} from Div ${esc(ls0.div)}: expect a confident side.`);else if(ls0.move==='Relegated')G.push(`Relegated from Div ${esc(ls0.div)}: used to a higher standard, so don't underestimate them.`);else if(ls0.move==='Same tier'&&ls0.pos<=3)G.push(`Finished ${ord(ls0.pos)} at this level last season.`);else if(ls0.move==='Same tier'&&ls0.pos>=ls0.n-1)G.push(`Finished ${ord(ls0.pos)} of ${ls0.n} last season and stayed up.`)}
   const dm=(s.bat||[]).filter(b=>b.i>=3).sort((a,b)=>b.av-a.av)[0];if(dm)G.push(`Danger man: <b>${esc(dm.n)}</b>, averaging ${dm.av.toFixed(1)} (HS ${esc(dm.hs||'–')}).`);
   if(bowls.length&&tw>0){const sh=Math.round(bowls[0].w*100/tw);if(sh>=25)G.push(`<b>${esc(bowls[0].n)}</b> carries their attack (${bowls[0].w} wickets, ${sh}% of their total, econ ${bowls[0].ec.toFixed(2)}). See him off and target the others.`)}
   const leaky=(s.bowl||[]).filter(b=>num(b.o)>=10&&b.ec>=5.5).sort((a,b)=>b.ec-a.ec).slice(0,2);if(leaky.length)G.push(`Runs on offer against ${leaky.map(b=>`<b>${esc(b.n)}</b> (econ ${b.ec.toFixed(2)})`).join(' and ')}.`);
@@ -1181,6 +1181,29 @@ function lgGuide(t){
 let lgAutoTried=false;
 function lgDue(){if(!LG||!LG.at)return true;const age=Date.now()-LG.at,dow=new Date().getDay();return age>7*864e5||(age>20*36e5&&dow>=1&&dow<=4)}
 function lgAuto(){if(lgAutoTried||lgBusy||!user||view==='overlay'||!PC.cfg.worker)return;lgAutoTried=true;if(lgDue())lgRefresh()}
+const seasYear=id=>id+1969;
+const lgHas=s=>!!s&&(((s.bat||[]).some(b=>b.i>0))||((s.bowl||[]).some(b=>b.w>0)));
+function lgGuide(t){
+  const cur=t.cur||{},prev=t.prev||{},hasC=lgHas(cur),hasP=lgHas(prev),cy=seasYear(LGCFG.season||58),py=cy-1,G=[];
+  const tk=lgKey(t.name),dv=LG.divs[t.div]||{},row=(dv.table||[]).find(r=>lgKey(r.name)===tk),ls=lgLast(tk,dv.name);
+  // team trend
+  if(row&&row.P>0&&ls)G.push(`Now ${ord(row.pos)} of ${dv.table.length} after ${row.P} game${row.P===1?'':'s'} (${row.W} won). Last season they finished ${ord(ls.pos)} in Div ${esc(ls.div)}${ls.move&&ls.move!=='Same tier'?' and were '+ls.move.toLowerCase():''}.`);
+  if(row&&row.form){const f=row.form.slice(-5),w=(f.match(/W/g)||[]).length;if(f.length>=3)G.push(w>=4?`In form: won ${w} of their last ${f.length}.`:w<=1?`Poor run: won ${w} of their last ${f.length}.`:`Mixed form: ${f.split('').join(' ')} in their last ${f.length}.`)}
+  if(!hasC){G.push(`No games played this season yet. Guidance is based on ${py}.`);return G.concat(lgGuideS(t,prev,'in '+py,false))}
+  // this season first
+  G.push(...lgGuideS(t,cur,'this season',true));
+  if(hasP){
+    const pb=new Map((prev.bat||[]).map(b=>[b.n.toLowerCase(),b])),pw=new Map((prev.bowl||[]).map(b=>[b.n.toLowerCase(),b]));
+    (cur.bat||[]).filter(b=>b.i>=3).forEach(b=>{const o=pb.get(b.n.toLowerCase());if(o&&o.i>=3&&o.av>0){if(b.av>=o.av*1.4&&b.av>=20)G.push(`<b>${esc(b.n)}</b> is in better form than last year (averaging ${b.av.toFixed(1)}, up from ${o.av.toFixed(1)}).`);else if(b.av<=o.av*0.6&&o.av>=20)G.push(`<b>${esc(b.n)}</b> is out of touch (averaging ${b.av.toFixed(1)}, down from ${o.av.toFixed(1)} in ${py}). Don't let him settle.`)}
+      else if(!o&&b.av>=25)G.push(`New name: <b>${esc(b.n)}</b> wasn't in their ${py} averages and is averaging ${b.av.toFixed(1)}.`)});
+    const curNames=new Set([...(cur.bat||[]),...(cur.bowl||[])].map(x=>x.n.toLowerCase()));
+    (prev.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,2).forEach(b=>{if(!curNames.has(b.n.toLowerCase()))G.push(`<b>${esc(b.n)}</b> (${b.r} runs in ${py}) hasn't played for them this season. Check if he's back.`)});
+    (prev.bowl||[]).slice().sort((a,b)=>b.w-a.w).slice(0,2).forEach(b=>{if(!curNames.has(b.n.toLowerCase()))G.push(`<b>${esc(b.n)}</b> (${b.w} wickets in ${py}) hasn't played for them this season.`)});
+    (cur.bowl||[]).filter(b=>b.w>=5).forEach(b=>{const o=pw.get(b.n.toLowerCase());if(!o&&b.av&&b.av<=15)G.push(`New threat with the ball: <b>${esc(b.n)}</b>, ${b.w} wickets at ${b.av.toFixed(1)}.`)});
+  }
+  return G;
+}
+let anSeas='';
 function lgStale(){return !LG||!LG.at||Date.now()-LG.at>24*3600e3}
 function rAnalysis(){
   const sub=view.slice(8);if(sub.startsWith('-')){rAnReport(decodeURIComponent(sub.slice(1)));return}
@@ -1214,19 +1237,23 @@ function anPlayers(d){
   <h3>Bowling</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No bowling yet.</td></tr>'}</tbody></table></div>
   <h3>Milestone watch (career, from player cards)</h3>${ms.length?'<ul>'+ms.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="sm mute">Nobody close to a milestone yet.</p>'}</div>`;
 }
-function anReportText(tk){const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t);const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,4),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w).slice(0,4);
+function anReportText(tk){const t=LG.teams[tk],th=lgThreat(tk),cy=seasYear(LGCFG.season||58),hasC=lgHas(t.cur),which=anSeas||(hasC?'cur':'prev'),s=(which==='cur'?t.cur:t.prev)||{bat:[],bowl:[]},lbl=which==='cur'?String(cy):String(cy-1);const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,4),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w).slice(0,4);
   const strip=h=>h.replace(/<[^>]+>/g,'');
   const ls=lgLast(tk,(LG.divs[t.div]||{}).name);return `ANALYST REPORT: ${t.name}\n${th.label} (threat ${th.level})${ls?`\nLast season: ${ls.txt}${ls.move&&ls.move!=='Same tier'?' · '+ls.move:''}`:''}${th.row&&th.row.P?`, ${ord(th.row.pos)} with ${th.row.Tot} pts`:''}\n\nKey batters (${lbl}):\n`+bats.map(b=>`- ${b.n}: ${b.r} runs @ ${b.av.toFixed(1)}, HS ${b.hs}`).join('\n')+`\n\nKey bowlers (${lbl}):\n`+bowls.map(b=>`- ${b.n}: ${b.w} wkts @ ${b.av?b.av.toFixed(1):'-'}, econ ${b.ec.toFixed(2)}`).join('\n')+`\n\nGuidance:\n`+lgGuide(t).map(g=>'- '+strip(g)).join('\n')}
+let anLastTk='';
 function rAnReport(tk){
+  if(tk!==anLastTk){anSeas='';anLastTk=tk}
   if(!LG||!LG.teams||!LG.teams[tk]){app.innerHTML=head('<h1 style="color:#fff">Analyst report</h1>')+'<div class="band"><p class="mute">No league data for this team yet. Go to <a href="#analysis">Analysis</a> and tap Refresh league data.</p></div>';return}
-  const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t),dv=LG.divs[t.div]||{};
+  const t=LG.teams[tk],th=lgThreat(tk),dv=LG.divs[t.div]||{},cy=seasYear(LGCFG.season||58),hasC=lgHas(t.cur);
+  const which=anSeas||(hasC?'cur':'prev'),s=(which==='cur'?t.cur:t.prev)||{bat:[],bowl:[],fld:[]},lbl=which==='cur'?'this season ('+cy+')':'last season ('+(cy-1)+')';
   const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,5),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w||a.av-b.av).slice(0,5),h2h=lgH2H(t.name);
   const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
-  app.innerHTML=head(`<h1 style="color:#fff">${esc(t.name)}</h1><p style="color:#cfe3d8;margin:0">Analyst report · Division ${esc(dv.name||'')} · figures from ${lbl}</p>`)+`<div class="band">
+  app.innerHTML=head(`<h1 style="color:#fff">${esc(t.name)}</h1><p style="color:#cfe3d8;margin:0">Analyst report · Division ${esc(dv.name||'')}</p>`)+`<div class="band">
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="sm mute">VERDICT</div><div style="font-size:24px;font-weight:800;color:${lvlCol[th.level]}">${esc(th.label)}</div>${(()=>{const ls=lgLast(tk,dv.name);return `<div style="margin:6px 0"><span class="sm mute">LAST SEASON</span> <b>${ls?esc(ls.txt):'Not found'}</b>${ls&&ls.move&&ls.move!=='Same tier'?` · <b style="color:${ls.move==='Promoted'?'var(--g2)':'var(--red)'}">${ls.move}</b>`:''}</div>`})()}<div class="sm">Threat: <b>${th.level}</b> · strength rank ${th.srank}/${th.n} in the division${th.row&&th.row.P?` · ${ord(th.row.pos)} place, ${th.row.Tot} pts, P${th.row.P} W${th.row.W} L${th.row.L}`:''}</div></div><div>${th.row?formChips(th.row.form):''}</div></div></div>
-  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Guidance</h3><ul>${lgGuide(t).map(g=>'<li style="margin:6px 0">'+g+'</li>').join('')}</ul></div>
-  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Key batters</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Inns</th><th class="r">Runs</th><th class="r">HS</th><th class="r">Avg</th><th class="r">50/100</th></tr></thead><tbody>${bats.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${b.i}</td><td class="r"><b>${b.r}</b></td><td class="r">${esc(b.hs)}</td><td class="r">${b.av.toFixed(2)}</td><td class="r">${b.f||0}/${b.h||0}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div>
-  <h3>Key bowlers</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div></div>
+  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Guidance <span class="sm mute" style="font-weight:400">(both seasons)</span></h3><ul>${lgGuide(t).map(g=>'<li style="margin:6px 0">'+g+'</li>').join('')}</ul></div>
+  <div class="card" style="margin-top:12px"><div class="row" style="gap:6px;margin-bottom:6px"><button data-a="anseas" data-v="prev" class="${which==='prev'?'on':''}">Last season (${cy-1})</button><button data-a="anseas" data-v="cur" class="${which==='cur'?'on':''}">This season (${cy})</button></div>
+  ${which==='cur'&&!hasC?'<p class="sm mute">No games played this season yet.</p>':''}<h3 style="margin-top:6px">Key batters · ${esc(lbl)}</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Inns</th><th class="r">Runs</th><th class="r">HS</th><th class="r">Avg</th><th class="r">50/100</th></tr></thead><tbody>${bats.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${b.i}</td><td class="r"><b>${b.r}</b></td><td class="r">${esc(b.hs)}</td><td class="r">${b.av.toFixed(2)}</td><td class="r">${b.f||0}/${b.h||0}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div>
+  <h3>Key bowlers · ${esc(lbl)}</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div></div>
   <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Head-to-head (matches scored in this app)</h3>${h2h.length?'<ul>'+h2h.map(x=>`<li>${esc(x.date)} · ${esc(x.res)} <a href="#past-${esc(x.id)}">open</a></li>`).join('')+'</ul>':'<p class="sm mute">No matches against them scored in the app yet.</p>'}</div>
   <div class="row" style="margin-top:14px"><button class="pri" data-a="ancopy" data-v="${esc(tk)}">Copy report for WhatsApp</button><a class="btn" href="#analysis">Back to Analysis</a></div>
   <p class="sm mute">Source: Cherwell Cricket League website (league matches only). Guidance is generated from the figures, so use it as a starting point for the team talk.</p></div>`;
@@ -1972,6 +1999,7 @@ document.addEventListener('click',async e=>{
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
+    case 'anseas':anSeas=v;render();break;
     case 'antab':anTab=+v;render();break;
     case 'anview':anView=v;render();break;
     case 'lgref':lgRefresh();render();break;
