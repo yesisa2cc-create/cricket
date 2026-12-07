@@ -359,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.14.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.14.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1081,7 +1081,7 @@ function lgTables(html){
 }
 const col=(T,...names)=>{for(const n of names){const i=T.hn.indexOf(n);if(i>=0)return i}return -1};
 const num=s=>{const v=parseFloat(String(s||'').replace(/[^0-9.\-]/g,''));return isNaN(v)?0:v};
-function lgKind(T){const h=T.hn;if(h.includes('player')&&(h.includes('innings')||h.includes('inns')))return 'bat';if(h.includes('player')&&h.includes('overs'))return 'bowl';if(h.includes('player')&&h.includes('catches'))return 'fld';if(h.includes('p')&&h.includes('w')&&(h.includes('total')||h.includes('pts')))return 'table';return ''}
+function lgKind(T){const h=T.hn;if(h.includes('player')&&(h.includes('innings')||h.includes('inns')))return 'bat';if(h.includes('player')&&h.includes('overs'))return 'bowl';if(h.includes('player')&&h.includes('catches'))return 'fld';if(h.includes('p')&&h.includes('w')&&(h.includes('total')||h.includes('pts')||h.includes('points')))return 'table';return ''}
 function lgBat(T){const g=(r,...n)=>{const i=col(T,...n);return i>=0&&r[i]?r[i].t:''};
   return T.rows.map(r=>({n:g(r,'player'),tm:g(r,'team'),i:num(g(r,'innings','inns')),no:num(g(r,'notouts','no')),r:num(g(r,'runs')),hs:g(r,'hs','highscore'),av:num(g(r,'average','avg')),h:num(g(r,'100s')),f:num(g(r,'50s')),rpi:num(g(r,'rpi'))})).filter(x=>x.n)}
 function lgBowl(T){const g=(r,...n)=>{const i=col(T,...n);return i>=0&&r[i]?r[i].t:''};
@@ -1108,7 +1108,7 @@ async function lgRefresh(){
       try{const doc=new DOMParser().parseFromString(await lgGet('clubdetails.php?ClubID='+LGCFG.clubId),'text/html');const found=[];
         doc.querySelectorAll('a[href*="leaguetable.php?DivisionID="]').forEach(a=>{const id=+(a.getAttribute('href').match(/DivisionID=(\d+)/)||[])[1];if(!id||found.some(f=>f.id===id))return;
           let ctx=(a.closest('li,tr,p,div')||a.parentElement||a).textContent.replace(/\s+/g,' ');const nm=(a.textContent.match(/Division\s*([0-9]+[A-Z]?)/i)||ctx.match(/Division\s*([0-9]+[A-Z]?)/i)||[])[1]||a.textContent.trim();
-          const tn=(ctx.match(/(\d+)\s*(?:st|nd|rd|th)\s*XI/i)||[])[1];found.push({id,name:nm,n:tn?+tn:found.length+1})});
+          const tn=(ctx.match(/(\d+)\s*(?:st|nd|rd|th)\s*XI/i)||[])[1];if(!tn||!/^\d+[A-Z]?$/i.test(String(nm).trim()))return;found.push({id,name:String(nm).trim().toUpperCase(),n:+tn})});
         if(found.length){found.sort((a,b)=>a.n-b.n);LGCFG.divs=found.map(f=>({team:f.n+(['th','st','nd','rd'][f.n]||'th')+' XI',id:f.id,name:f.name}));}
         else errs.push('Could not find our divisions on the club page; using League settings')}catch(e){errs.push('Club page: '+e.message)}}
     for(const d of LGCFG.divs){prog('Reading Division '+d.name+' table…');
@@ -1118,13 +1118,10 @@ async function lgRefresh(){
     const ps=(LGCFG.season||58)-1;
     if(LG&&LG.prev&&LG.prev.season===ps&&LG.prev.teams&&Object.keys(LG.prev.teams).length)D.prev=LG.prev;
     else{D.prev={season:ps,teams:{}};
-      try{prog('Finding last season\'s divisions…');const doc=new DOMParser().parseFromString(await lgGet('aves.php?LeagueID=1&season='+ps+'&DivisionID=1'),'text/html');
-        const ids=[...new Set([...doc.querySelectorAll('a[href*="DivisionID="]')].map(a=>+(a.getAttribute('href').match(/DivisionID=(\d+)/)||[])[1]).filter(Boolean))];if(!ids.includes(1))ids.unshift(1);
-        let k2=0;const one=async id=>{try{const hh=await lgGet('oldtables.php?LeagueID=1&season='+ps+'&DivisionID='+id);const t=lgTables(hh).find(x=>lgKind(x)==='table');
-            const txt=new DOMParser().parseFromString(hh,'text/html').body.textContent;const dn=(txt.match(/Division\s*([0-9]+[A-Z]?)\b/i)||[])[1]||String(id);
-            if(t){const L=lgLeague(t);L.forEach(r=>{D.prev.teams[lgKey(r.name)]={div:dn,pos:r.pos,n:L.length,P:r.P,W:r.W,L:r.L,Tot:r.Tot}})}}catch(e){errs.push('Last season Div '+id+': '+e.message)}
-          k2++;prog('Reading last season\'s tables… '+k2+'/'+ids.length)};
-        for(let i=0;i<ids.length;i+=4)await Promise.all(ids.slice(i,i+4).map(one));
+      try{prog('Reading last season\'s tables…');const hh=await lgGet('oldtables.php?LeagueID=1&season='+ps);
+        lgTables(hh).filter(x=>lgKind(x)==='table').forEach(t=>{const ms=t.heading.match(/Division\s*([0-9]+[A-Z]?)\b/gi);const dn=ms?ms[ms.length-1].replace(/Division\s*/i,'').toUpperCase():'?';
+          const L=lgLeague(t);L.forEach(r=>{D.prev.teams[lgKey(r.name)]={div:dn,pos:r.pos,n:L.length,P:r.P,W:r.W,L:r.L,Tot:r.Tot}})});
+        if(!Object.keys(D.prev.teams).length)errs.push('Last season: no tables found on the old tables page');
       }catch(e){errs.push('Last season tables: '+e.message)}}
     const clubs=new Map();Object.entries(D.divs).forEach(([id,dv])=>dv.table.forEach(r=>{if(r.club){if(!clubs.has(r.club))clubs.set(r.club,[]);clubs.get(r.club).push({name:r.name,div:+id})}}));
     let k=0;const list=[...clubs.entries()];
