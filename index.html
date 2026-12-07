@@ -359,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.14 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.14.2 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1051,13 +1051,13 @@ function cardEditor(){
 function cropSquare(file,size){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=Math.min(im.width,im.height),sx=(im.width-s)/2,sy=Math.max(0,(im.height-s)*0.25);const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(im,sx,sy,s,s,0,0,size,size);let u=c.toDataURL('image/webp',.82);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/jpeg',.85);res(u)};im.src=fr.result};fr.readAsDataURL(file)})}
 const ord=n=>n+(['th','st','nd','rd'][(n%100>10&&n%100<14)||n%10>3?0:n%10]);
 /* ---------- League data (Cherwell League) + Analysis ---------- */
-let LG=null,LGCFG={base:'https://www.cherwellcricketleague.com',season:58,our:'Milton Keynes',divs:[{team:'1st XI',id:55,name:'6B'},{team:'2nd XI',id:59,name:'7C'}]},lgSubbed=false,lgBusy=false,lgProg='',anTab=0,anView='table';
+let LG=null,LGCFG={base:'https://www.cherwellcricketleague.com',clubId:154,season:58,our:'Milton Keynes',divs:[{team:'1st XI',id:55,name:'6B'},{team:'2nd XI',id:59,name:'7C'}]},lgSubbed=false,lgBusy=false,lgProg='',anTab=0,anView='table';
 const lgKey=s=>String(s||'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const lgNo=name=>{const m=String(name).trim().match(/\s(\d+)$/);return m?+m[1]:1};
 const lgClub=name=>String(name).trim().replace(/\s\d+$/,'');
 function lgSub(){if(lgSubbed||!db)return;lgSubbed=true;
   db.doc('league/cfg').onSnapshot(s=>{if(s.exists&&s.data())LGCFG=Object.assign({},LGCFG,JSON.parse(JSON.stringify(s.data())));if(LGCFG.divs&&!Array.isArray(LGCFG.divs))LGCFG.divs=Object.values(LGCFG.divs);if(view.startsWith('analysis'))render()},()=>{});
-  db.doc('league/data').onSnapshot(s=>{LG=s.exists?JSON.parse(JSON.stringify(s.data()||{})):null;if(view.startsWith('analysis')&&!lgBusy)render()},()=>{});}
+  db.doc('league/data').onSnapshot(s=>{LG=s.exists?JSON.parse(JSON.stringify(s.data()||{})):null;setTimeout(lgAuto,8000);if(view.startsWith('analysis')&&!lgBusy)render()},()=>{});}
 async function lgGet(path){
   if(!PC.cfg.worker)throw new Error('Relay address not set (Stream → Play-Cricket relay)');
   const url=LGCFG.base.replace(/\/$/,'')+'/'+path;
@@ -1103,9 +1103,29 @@ async function lgRefresh(){
   if(lgBusy)return;lgBusy=true;const errs=[];const D={at:Date.now(),season:LGCFG.season,divs:{},teams:{}};
   const prog=t=>{lgProg=t;const e=$('#lgprog');if(e)e.textContent=t};
   try{
+    // auto-detect our divisions from our club page (changes each season with promotion/relegation)
+    if(LGCFG.clubId){prog('Checking our divisions…');
+      try{const doc=new DOMParser().parseFromString(await lgGet('clubdetails.php?ClubID='+LGCFG.clubId),'text/html');const found=[];
+        doc.querySelectorAll('a[href*="leaguetable.php?DivisionID="]').forEach(a=>{const id=+(a.getAttribute('href').match(/DivisionID=(\d+)/)||[])[1];if(!id||found.some(f=>f.id===id))return;
+          let ctx=(a.closest('li,tr,p,div')||a.parentElement||a).textContent.replace(/\s+/g,' ');const nm=(a.textContent.match(/Division\s*([0-9]+[A-Z]?)/i)||ctx.match(/Division\s*([0-9]+[A-Z]?)/i)||[])[1]||a.textContent.trim();
+          const tn=(ctx.match(/(\d+)\s*(?:st|nd|rd|th)\s*XI/i)||[])[1];found.push({id,name:nm,n:tn?+tn:found.length+1})});
+        if(found.length){found.sort((a,b)=>a.n-b.n);LGCFG.divs=found.map(f=>({team:f.n+(['th','st','nd','rd'][f.n]||'th')+' XI',id:f.id,name:f.name}));}
+        else errs.push('Could not find our divisions on the club page; using League settings')}catch(e){errs.push('Club page: '+e.message)}}
     for(const d of LGCFG.divs){prog('Reading Division '+d.name+' table…');
-      try{const h=await lgGet('leaguetable.php?DivisionID='+d.id);const t=lgTables(h).find(x=>lgKind(x)==='table');D.divs[d.id]={name:d.name,team:d.team,table:t?lgLeague(t):[]};
+      try{const h=await lgGet('leaguetable.php?DivisionID='+d.id);const yr=(h.match(/YearID=(\d+)/)||[])[1];if(yr)LGCFG.season=+yr;const t=lgTables(h).find(x=>lgKind(x)==='table');D.divs[d.id]={name:d.name,team:d.team,table:t?lgLeague(t):[]};
         if(!t)errs.push('Division '+d.name+': no table found')}catch(e){errs.push('Division '+d.name+': '+e.message)}}
+    // last season: every division's final table (fetched once per season, then reused)
+    const ps=(LGCFG.season||58)-1;
+    if(LG&&LG.prev&&LG.prev.season===ps&&LG.prev.teams&&Object.keys(LG.prev.teams).length)D.prev=LG.prev;
+    else{D.prev={season:ps,teams:{}};
+      try{prog('Finding last season\'s divisions…');const doc=new DOMParser().parseFromString(await lgGet('aves.php?LeagueID=1&season='+ps+'&DivisionID=1'),'text/html');
+        const ids=[...new Set([...doc.querySelectorAll('a[href*="DivisionID="]')].map(a=>+(a.getAttribute('href').match(/DivisionID=(\d+)/)||[])[1]).filter(Boolean))];if(!ids.includes(1))ids.unshift(1);
+        let k2=0;const one=async id=>{try{const hh=await lgGet('oldtables.php?LeagueID=1&season='+ps+'&DivisionID='+id);const t=lgTables(hh).find(x=>lgKind(x)==='table');
+            const txt=new DOMParser().parseFromString(hh,'text/html').body.textContent;const dn=(txt.match(/Division\s*([0-9]+[A-Z]?)\b/i)||[])[1]||String(id);
+            if(t){const L=lgLeague(t);L.forEach(r=>{D.prev.teams[lgKey(r.name)]={div:dn,pos:r.pos,n:L.length,P:r.P,W:r.W,L:r.L,Tot:r.Tot}})}}catch(e){errs.push('Last season Div '+id+': '+e.message)}
+          k2++;prog('Reading last season\'s tables… '+k2+'/'+ids.length)};
+        for(let i=0;i<ids.length;i+=4)await Promise.all(ids.slice(i,i+4).map(one));
+      }catch(e){errs.push('Last season tables: '+e.message)}}
     const clubs=new Map();Object.entries(D.divs).forEach(([id,dv])=>dv.table.forEach(r=>{if(r.club){if(!clubs.has(r.club))clubs.set(r.club,[]);clubs.get(r.club).push({name:r.name,div:+id})}}));
     let k=0;const list=[...clubs.entries()];
     const work=async([cid,teams])=>{
@@ -1116,7 +1136,7 @@ async function lgRefresh(){
       k++;prog('Reading clubs… '+k+'/'+list.length);
     };
     for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(work));
-    D.errs=errs;prog('Saving…');
+    D.errs=errs;prog('Saving…');try{await db.doc('league/cfg').set(JSON.parse(JSON.stringify(LGCFG)))}catch(e){}
     await db.doc('league/data').set(JSON.parse(JSON.stringify(D)));LG=D;
     toast(errs.length?'League data updated with '+errs.length+' problem(s)':'League data updated',4000);
   }catch(e){toast('Could not update: '+e.message,7000)}
@@ -1131,9 +1151,15 @@ function lgThreat(tk){
   const str=dv.table.map(r=>({k:lgKey(r.name),idx:LG.teams[lgKey(r.name)]?lgStrength(LG.teams[lgKey(r.name)]).idx:0})).sort((a,b)=>b.idx-a.idx),srank=str.findIndex(x=>x.k===tk)+1;
   let label,level;
   if(row&&row.P>0){const p=row.pos;label=p<=2?'Title challengers':p<=Math.ceil(n/2)?'Strong side':p>=n-1?'Struggling':'Mid-table';level=p<=2?'High':p<=Math.ceil(n/2)?'Medium':'Low'}
-  else{label=srank<=3?'Strong on paper':srank>=n-2?'Weaker on paper':'Mid-table on paper';level=srank<=3?'High':srank>=n-2?'Low':'Medium'}
+  else{let sc=srank<=3?2:srank>=n-2?0:1;const ls=lgLast(tk,dv.name);
+    if(ls){if(ls.move==='Relegated')sc++;if(ls.move==='Promoted'&&ls.pos<=2)sc++;if(ls.move==='Same tier'&&ls.pos<=3)sc++;if(ls.move==='Same tier'&&ls.pos>=ls.n-1)sc--}
+    sc=Math.max(0,Math.min(2,sc));label=['Weaker on paper','Mid-table on paper','Strong on paper'][sc];level=['Low','Medium','High'][sc]}
   return {row,label,level,srank,n};
 }
+const tierOf=d=>parseInt(String(d||''),10)||0;
+function lgLast(tk,curDivName){const p=LG&&LG.prev&&LG.prev.teams&&LG.prev.teams[tk];if(!p)return null;
+  const ct=tierOf(curDivName),pt=tierOf(p.div);const move=!ct||!pt?'':pt>ct?'Promoted':pt<ct?'Relegated':'Same tier';
+  return Object.assign({},p,{move,txt:`Div ${p.div}, ${ord(p.pos)} of ${p.n}${p.P?` (W${p.W} L${p.L}, ${p.Tot} pts)`:''}`})}
 function lgOurName(divId){const dv=(LG&&LG.divs[divId])||{table:[]};const r=dv.table.find(x=>x.name.toLowerCase().startsWith(LGCFG.our.toLowerCase()));return r?r.name:''}
 function lgH2H(oppName){
   const club=lgClub(oppName).toLowerCase(),out=[];
@@ -1145,6 +1171,7 @@ function lgGuide(t){
   const {s,lbl}=lgSeason(t),G=[];const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w);
   const tr=bats.reduce((a,b)=>a+b.r,0),tw=bowls.reduce((a,b)=>a+b.w,0);
   if(bats.length>=2&&tr>0){const sh=Math.round((bats[0].r+bats[1].r)*100/tr);if(sh>=40)G.push(`Their batting leans on <b>${esc(bats[0].n)}</b> and <b>${esc(bats[1].n)}</b> (${sh}% of their runs ${lbl}). Getting those two early is the key.`)}
+  const ls0=lgLast(lgKey(t.name),(LG.divs[t.div]||{}).name);if(ls0){if(ls0.move==='Promoted'&&ls0.pos<=2)G.push(`Promoted as ${ls0.pos===1?'champions':'runners-up'} from Div ${esc(ls0.div)}: expect a confident side.`);else if(ls0.move==='Relegated')G.push(`Relegated from Div ${esc(ls0.div)}: used to a higher standard, so don't underestimate them.`);else if(ls0.move==='Same tier'&&ls0.pos<=3)G.push(`Finished ${ord(ls0.pos)} at this level last season.`);else if(ls0.move==='Same tier'&&ls0.pos>=ls0.n-1)G.push(`Finished ${ord(ls0.pos)} of ${ls0.n} last season and stayed up.`)}
   const dm=(s.bat||[]).filter(b=>b.i>=3).sort((a,b)=>b.av-a.av)[0];if(dm)G.push(`Danger man: <b>${esc(dm.n)}</b>, averaging ${dm.av.toFixed(1)} (HS ${esc(dm.hs||'–')}).`);
   if(bowls.length&&tw>0){const sh=Math.round(bowls[0].w*100/tw);if(sh>=25)G.push(`<b>${esc(bowls[0].n)}</b> carries their attack (${bowls[0].w} wickets, ${sh}% of their total, econ ${bowls[0].ec.toFixed(2)}). See him off and target the others.`)}
   const leaky=(s.bowl||[]).filter(b=>num(b.o)>=10&&b.ec>=5.5).sort((a,b)=>b.ec-a.ec).slice(0,2);if(leaky.length)G.push(`Runs on offer against ${leaky.map(b=>`<b>${esc(b.n)}</b> (econ ${b.ec.toFixed(2)})`).join(' and ')}.`);
@@ -1154,25 +1181,30 @@ function lgGuide(t){
   return G;
 }
 /* views */
+let lgAutoTried=false;
+function lgDue(){if(!LG||!LG.at)return true;const age=Date.now()-LG.at,dow=new Date().getDay();return age>7*864e5||(age>20*36e5&&dow>=1&&dow<=4)}
+function lgAuto(){if(lgAutoTried||lgBusy||!user||view==='overlay'||!PC.cfg.worker)return;lgAutoTried=true;if(lgDue())lgRefresh()}
 function lgStale(){return !LG||!LG.at||Date.now()-LG.at>24*3600e3}
 function rAnalysis(){
   const sub=view.slice(8);if(sub.startsWith('-')){rAnReport(decodeURIComponent(sub.slice(1)));return}
   const d=LGCFG.divs[anTab]||LGCFG.divs[0]||{},dv=LG&&LG.divs[d.id];const our=lgOurName(d.id);
   app.innerHTML=head(`<h1 style="color:#fff">Analysis</h1><p style="color:#cfe3d8;margin:0">Cherwell League data${LG&&LG.at?' · updated '+new Date(LG.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}</p>`)+`<div class="band">
   <div class="row" style="gap:6px;margin-bottom:12px">${LGCFG.divs.map((x,i)=>`<button data-a="antab" data-v="${i}" class="${anTab===i?'on':''}">${esc(x.team)} · Div ${esc(x.name)}</button>`).join('')}<button data-a="anview" data-v="${anView==='table'?'players':'table'}">${anView==='table'?'MKCC player stats':'Division & opponents'}</button></div>
-  <div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center;justify-content:space-between"><span class="sm" id="lgprog">${lgBusy?esc(lgProg||'Working…'):lgStale()?'League data is more than a day old.':'League data is up to date.'}</span><button class="${lgStale()?'pri':''}" data-a="lgref" ${lgBusy?'disabled':''}>Refresh league data</button></div>
+  <div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center;justify-content:space-between"><span class="sm" id="lgprog">${lgBusy?esc(lgProg||'Working…'):'Refreshes itself Monday–Thursday (after Saturday results go up) and weekly otherwise. Tap to refresh now.'}</span><button class="${lgStale()?'pri':''}" data-a="lgref" ${lgBusy?'disabled':''}>Refresh league data</button></div>
   ${LG&&LG.errs&&LG.errs.length?`<details><summary class="sm" style="color:var(--red)">${LG.errs.length} problem(s) on last refresh</summary><p class="sm">${LG.errs.map(esc).join('<br>')}</p></details>`:''}</div>
   ${!LG?'<p class="mute">No league data yet. Tap <b>Refresh league data</b>. It takes about 20–40 seconds.</p>':anView==='players'?anPlayers(d):anTable(d,dv,our)}
   <details style="margin-top:16px"><summary class="sm" style="cursor:pointer">League settings</summary>
   <div class="grid2"><div><label for="lg_season">Season number (2027 = 58)</label><input id="lg_season" type="number" value="${esc(LGCFG.season)}"></div><div><label for="lg_our">Our club name on the league site</label><input id="lg_our" value="${esc(LGCFG.our)}"></div></div>
   ${LGCFG.divs.map((x,i)=>`<div class="grid2"><div><label>${esc(x.team)} division name</label><input data-lgdiv="${i}" data-k="name" value="${esc(x.name)}"></div><div><label>${esc(x.team)} DivisionID</label><input data-lgdiv="${i}" data-k="id" type="number" value="${esc(x.id)}"></div></div>`).join('')}
-  <p class="sm mute">DivisionID is the number in the league table address, e.g. leaguetable.php?DivisionID=<b>59</b>. Change these when divisions change next season.</p><button data-a="lgcfgsave">Save settings</button></details></div>`;
+  <label for="lg_club">Our ClubID on the league site</label><input id="lg_club" type="number" value="${esc(LGCFG.clubId||'')}">
+  <p class="sm mute">You shouldn't need to touch these. Each refresh reads our club page (ClubID ${esc(LGCFG.clubId||'')}) and picks up our current divisions and the season number automatically, so promotion or relegation is handled for you. They're here only as a fallback.</p><button data-a="lgcfgsave">Save settings</button></details></div>`;
 }
 function anTable(d,dv,our){
   if(!dv||!dv.table.length)return '<p class="mute">No table found for this division. Check the DivisionID in League settings.</p>';
   const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
-  return `<div class="card"><h2 style="margin-top:0">Division ${esc(d.name)}</h2><div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th class="r">P</th><th class="r">W</th><th class="r">L</th><th class="r">Pts</th><th>Form</th><th>Threat</th><th></th></tr></thead><tbody>
-  ${dv.table.map(r=>{const k=lgKey(r.name),us=r.name===our,th=us?null:lgThreat(k);return `<tr style="${us?'background:light-dark(#eef7f1,#16261d);font-weight:700':''}"><td>${r.pos}</td><td>${esc(r.name)}</td><td class="r">${r.P}</td><td class="r">${r.W}</td><td class="r">${r.L}</td><td class="r"><b>${r.Tot}</b></td><td>${formChips(r.form)}</td><td>${th?`<span class="sm" style="color:${lvlCol[th.level]};font-weight:700">${esc(th.label)}</span>`:'<span class="sm">Us</span>'}</td><td>${us?'':`<a class="btn" href="#analysis-${encodeURIComponent(k)}" style="min-height:34px;padding:0 10px">Report</a>`}</td></tr>`}).join('')}
+  const pl=dv.table.some(r=>r.P>0),c=(x)=>pl?x:'';
+  return `<div class="card"><h2 style="margin-top:0">Division ${esc(d.name)}</h2><div class="scroll"><table><thead><tr>${c('<th>#</th>')}<th>Team</th>${c('<th class="r">P</th><th class="r">W</th><th class="r">L</th><th class="r">Pts</th><th>Form</th>')}<th>Last season</th><th>Threat</th><th></th></tr></thead><tbody>
+  ${dv.table.map(r=>{const k=lgKey(r.name),us=r.name===our,th=us?null:lgThreat(k);return `<tr style="${us?'background:light-dark(#eef7f1,#16261d);font-weight:700':''}">${c(`<td>${r.pos}</td>`)}<td>${esc(r.name)}</td>${c(`<td class="r">${r.P}</td><td class="r">${r.W}</td><td class="r">${r.L}</td><td class="r"><b>${r.Tot}</b></td><td>${formChips(r.form)}</td>`)}<td class="sm">${(()=>{const ls=lgLast(k,d.name);return ls?`${esc(ls.div)} · ${ord(ls.pos)}${ls.move&&ls.move!=='Same tier'?` <span style="color:${ls.move==='Promoted'?'var(--g2)':'var(--red)'}">${ls.move==='Promoted'?'↑':'↓'}</span>`:''}`:'–'})()}</td><td>${th?`<span class="sm" style="color:${lvlCol[th.level]};font-weight:700">${esc(th.label)}</span>`:'<span class="sm">Us</span>'}</td><td>${us?'':`<a class="btn" href="#analysis-${encodeURIComponent(k)}" style="min-height:34px;padding:0 10px">Report</a>`}</td></tr>`}).join('')}
   </tbody></table></div><p class="sm mute">Before any games are played, threat is judged on paper from last season's batting and bowling averages. Once the season starts, it uses league position.</p></div>`;
 }
 const formChips=f=>String(f||'').slice(-5).split('').map(c=>`<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;margin-right:2px;font-size:11px;font-weight:800;color:#fff;background:${c==='W'?'var(--g2)':c==='L'?'var(--red)':'#888'}">${c}</span>`).join('')||'<span class="mute sm">–</span>';
@@ -1187,14 +1219,14 @@ function anPlayers(d){
 }
 function anReportText(tk){const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t);const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,4),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w).slice(0,4);
   const strip=h=>h.replace(/<[^>]+>/g,'');
-  return `ANALYST REPORT: ${t.name}\n${th.label} (threat ${th.level})${th.row&&th.row.P?`, ${ord(th.row.pos)} with ${th.row.Tot} pts`:''}\n\nKey batters (${lbl}):\n`+bats.map(b=>`- ${b.n}: ${b.r} runs @ ${b.av.toFixed(1)}, HS ${b.hs}`).join('\n')+`\n\nKey bowlers (${lbl}):\n`+bowls.map(b=>`- ${b.n}: ${b.w} wkts @ ${b.av?b.av.toFixed(1):'-'}, econ ${b.ec.toFixed(2)}`).join('\n')+`\n\nGuidance:\n`+lgGuide(t).map(g=>'- '+strip(g)).join('\n')}
+  const ls=lgLast(tk,(LG.divs[t.div]||{}).name);return `ANALYST REPORT: ${t.name}\n${th.label} (threat ${th.level})${ls?`\nLast season: ${ls.txt}${ls.move&&ls.move!=='Same tier'?' · '+ls.move:''}`:''}${th.row&&th.row.P?`, ${ord(th.row.pos)} with ${th.row.Tot} pts`:''}\n\nKey batters (${lbl}):\n`+bats.map(b=>`- ${b.n}: ${b.r} runs @ ${b.av.toFixed(1)}, HS ${b.hs}`).join('\n')+`\n\nKey bowlers (${lbl}):\n`+bowls.map(b=>`- ${b.n}: ${b.w} wkts @ ${b.av?b.av.toFixed(1):'-'}, econ ${b.ec.toFixed(2)}`).join('\n')+`\n\nGuidance:\n`+lgGuide(t).map(g=>'- '+strip(g)).join('\n')}
 function rAnReport(tk){
   if(!LG||!LG.teams||!LG.teams[tk]){app.innerHTML=head('<h1 style="color:#fff">Analyst report</h1>')+'<div class="band"><p class="mute">No league data for this team yet. Go to <a href="#analysis">Analysis</a> and tap Refresh league data.</p></div>';return}
   const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t),dv=LG.divs[t.div]||{};
   const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,5),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w||a.av-b.av).slice(0,5),h2h=lgH2H(t.name);
   const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
   app.innerHTML=head(`<h1 style="color:#fff">${esc(t.name)}</h1><p style="color:#cfe3d8;margin:0">Analyst report · Division ${esc(dv.name||'')} · figures from ${lbl}</p>`)+`<div class="band">
-  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="sm mute">VERDICT</div><div style="font-size:24px;font-weight:800;color:${lvlCol[th.level]}">${esc(th.label)}</div><div class="sm">Threat: <b>${th.level}</b> · strength rank ${th.srank}/${th.n} in the division${th.row&&th.row.P?` · ${ord(th.row.pos)} place, ${th.row.Tot} pts, P${th.row.P} W${th.row.W} L${th.row.L}`:''}</div></div><div>${th.row?formChips(th.row.form):''}</div></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="sm mute">VERDICT</div><div style="font-size:24px;font-weight:800;color:${lvlCol[th.level]}">${esc(th.label)}</div>${(()=>{const ls=lgLast(tk,dv.name);return `<div style="margin:6px 0"><span class="sm mute">LAST SEASON</span> <b>${ls?esc(ls.txt):'Not found'}</b>${ls&&ls.move&&ls.move!=='Same tier'?` · <b style="color:${ls.move==='Promoted'?'var(--g2)':'var(--red)'}">${ls.move}</b>`:''}</div>`})()}<div class="sm">Threat: <b>${th.level}</b> · strength rank ${th.srank}/${th.n} in the division${th.row&&th.row.P?` · ${ord(th.row.pos)} place, ${th.row.Tot} pts, P${th.row.P} W${th.row.W} L${th.row.L}`:''}</div></div><div>${th.row?formChips(th.row.form):''}</div></div></div>
   <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Guidance</h3><ul>${lgGuide(t).map(g=>'<li style="margin:6px 0">'+g+'</li>').join('')}</ul></div>
   <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Key batters</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Inns</th><th class="r">Runs</th><th class="r">HS</th><th class="r">Avg</th><th class="r">50/100</th></tr></thead><tbody>${bats.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${b.i}</td><td class="r"><b>${b.r}</b></td><td class="r">${esc(b.hs)}</td><td class="r">${b.av.toFixed(2)}</td><td class="r">${b.f||0}/${b.h||0}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div>
   <h3>Key bowlers</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div></div>
@@ -1946,7 +1978,7 @@ document.addEventListener('click',async e=>{
     case 'antab':anTab=+v;render();break;
     case 'anview':anView=v;render();break;
     case 'lgref':lgRefresh();render();break;
-    case 'lgcfgsave':{LGCFG.season=+$('#lg_season').value||LGCFG.season;LGCFG.our=$('#lg_our').value.trim()||LGCFG.our;
+    case 'lgcfgsave':{LGCFG.season=+$('#lg_season').value||LGCFG.season;LGCFG.clubId=+$('#lg_club').value||LGCFG.clubId;LGCFG.our=$('#lg_our').value.trim()||LGCFG.our;
       document.querySelectorAll('[data-lgdiv]').forEach(i=>{const d=LGCFG.divs[+i.dataset.lgdiv];if(d)d[i.dataset.k]=i.dataset.k==='id'?+i.value:i.value.trim()});
       try{await db.doc('league/cfg').set(JSON.parse(JSON.stringify(LGCFG)));toast('Saved. Tap Refresh league data.')}catch(x){toast('Could not save (check the "league" rule)')}break}
     case 'ancopy':{try{await navigator.clipboard.writeText(anReportText(v));toast('Copied. Paste into WhatsApp')}catch(x){toast('Could not copy')}break}
