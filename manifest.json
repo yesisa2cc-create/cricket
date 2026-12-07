@@ -1,13 +1,23 @@
 {
-  "name": "Pitch Comedians Scorer",
-  "short_name": "Pitch Comedians",
+  "name": "Pitch Comedians Pavilion",
+  "short_name": "PC Pavilion",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#1b2338",
   "theme_color": "#0b3b2c",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
