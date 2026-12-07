@@ -300,11 +300,11 @@ function privSub(){// needs sign-in: squads, club members, relay address
   cardsSub();
   db.doc('settings/pc').onSnapshot(s=>{const d=s.exists?s.data():{};PC.cfg.worker=d.worker||''},()=>{});
 }
-function onData(){if(['new','dls','sounds','club','fixtures','nets','sponsors'].includes(view)||view.startsWith('netsum-'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
+function onData(){if(['new','dls','sounds','club','fixtures','nets','sponsors'].includes(view)||view.startsWith('netsum-')||view.startsWith('analysis'))return;if(view==='overlay')ovUpdate();else if(!document.activeElement||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()}
 
 /* ---------- views ---------- */
 function nav(){
-  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['matches','Matches'],['fixtures','Fixtures'],['club','Club'],['stream','Stream']];
+  const L=[['home','Home'],['score','Score'],['card','Scorecard'],['hl','Highlights'],['matches','Matches'],['fixtures','Fixtures'],['analysis','Analysis'],['club','Club'],['stream','Stream']];
   return '<nav>'+L.map(([h,t])=>`<a href="#${h}" class="${view===h?'cur':''}">${t}</a>`).join('')+'</nav>';
 }
 function render(){
@@ -315,6 +315,7 @@ function render(){
   if(!user){rLogin();return}
   if(isPast()){rPast();return}
   if(view.startsWith('netsum-')){rNetSum(view.slice(7));return}
+  if(view==='analysis'||view.startsWith('analysis-')){rAnalysis();return}
   ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets,sponsors:rSponsors}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
@@ -358,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.13.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.14 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -461,7 +462,7 @@ function fxRow(f,today){
   return `<div class="item" style="${f.date===today?'background:light-dark(#eef7f1,#16261d);margin:0 -16px;padding:10px 16px':''}"><div><b>${esc(fmtDate(f.date))}</b> <span class="mute sm">${esc(f.time||'')}</span>${f.date===today?' <span class="sm" style="color:var(--g2);font-weight:700">TODAY</span>':''}<br>
   ${esc(CLUB.short)} ${esc(f.team)} <span class="mute">${f.venue==='Away'?'@':'v'}</span> ${esc(f.opp||'TBC')} <span class="sm mute">${f.comp?'· '+esc(f.comp):''} · ${esc(f.overs||'')} ov</span>
   <div class="sm">${f.pc&&/^https:\/\//.test(f.pc)?`<a href="${esc(f.pc)}" target="_blank" rel="noopener">Play-Cricket</a>`:'<span class="mute">No Play-Cricket link</span>'}${f.yt&&/^https:\/\//.test(f.yt)?` · <a href="${esc(f.yt)}" target="_blank" rel="noopener">YouTube</a>`:''}</div></div>
-  <div class="row">${f.matchId?`<a class="btn" href="#past-${esc(f.matchId)}">${done&&compute(done).result?'Result':'Open'}</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start match</button>`}<button data-a="fxedit" data-v="${esc(f.id)}">Edit</button><button data-a="fxdel" data-v="${esc(f.id)}">✕</button></div></div>`;
+  <div class="row">${f.matchId?`<a class="btn" href="#past-${esc(f.matchId)}">${done&&compute(done).result?'Result':'Open'}</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start match</button>`}${(()=>{const k=lgFindTeam(f.opp);return k?`<a class="btn" href="#analysis-${encodeURIComponent(k)}">Analysis</a>`:''})()}<button data-a="fxedit" data-v="${esc(f.id)}">Edit</button><button data-a="fxdel" data-v="${esc(f.id)}">✕</button></div></div>`;
 }
 function rFixtures(){
   const today=todayISO(),up=FIX.filter(f=>f.date>=today),past=FIX.filter(f=>f.date<today).reverse();
@@ -1048,6 +1049,161 @@ function cardEditor(){
 }
 
 function cropSquare(file,size){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=Math.min(im.width,im.height),sx=(im.width-s)/2,sy=Math.max(0,(im.height-s)*0.25);const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(im,sx,sy,s,s,0,0,size,size);let u=c.toDataURL('image/webp',.82);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/jpeg',.85);res(u)};im.src=fr.result};fr.readAsDataURL(file)})}
+const ord=n=>n+(['th','st','nd','rd'][(n%100>10&&n%100<14)||n%10>3?0:n%10]);
+/* ---------- League data (Cherwell League) + Analysis ---------- */
+let LG=null,LGCFG={base:'https://www.cherwellcricketleague.com',season:58,our:'Milton Keynes',divs:[{team:'1st XI',id:55,name:'6B'},{team:'2nd XI',id:59,name:'7C'}]},lgSubbed=false,lgBusy=false,lgProg='',anTab=0,anView='table';
+const lgKey=s=>String(s||'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const lgNo=name=>{const m=String(name).trim().match(/\s(\d+)$/);return m?+m[1]:1};
+const lgClub=name=>String(name).trim().replace(/\s\d+$/,'');
+function lgSub(){if(lgSubbed||!db)return;lgSubbed=true;
+  db.doc('league/cfg').onSnapshot(s=>{if(s.exists&&s.data())LGCFG=Object.assign({},LGCFG,JSON.parse(JSON.stringify(s.data())));if(LGCFG.divs&&!Array.isArray(LGCFG.divs))LGCFG.divs=Object.values(LGCFG.divs);if(view.startsWith('analysis'))render()},()=>{});
+  db.doc('league/data').onSnapshot(s=>{LG=s.exists?JSON.parse(JSON.stringify(s.data()||{})):null;if(view.startsWith('analysis')&&!lgBusy)render()},()=>{});}
+async function lgGet(path){
+  if(!PC.cfg.worker)throw new Error('Relay address not set (Stream → Play-Cricket relay)');
+  const url=LGCFG.base.replace(/\/$/,'')+'/'+path;
+  const r=await fetch(PC.cfg.worker.replace(/\/$/,'')+'/?u='+encodeURIComponent(url),{cache:'no-store'});
+  const t=await r.text();if(/^\s*\{/.test(t)){let j;try{j=JSON.parse(t)}catch(e){}if(j&&j.error)throw new Error(j.error+' (update the relay to allow the league site)')}
+  if(!r.ok)throw new Error('HTTP '+r.status);return t;
+}
+const normH=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function lgTables(html){
+  const doc=new DOMParser().parseFromString(html,'text/html'),out=[];
+  doc.querySelectorAll('table').forEach(tb=>{
+    const trs=[...tb.querySelectorAll('tr')];if(trs.length<1)return;
+    let hi=trs.findIndex(tr=>tr.querySelector('th'));if(hi<0)hi=0;
+    const headers=[...trs[hi].children].map(c=>c.textContent.trim());
+    const rows=trs.slice(hi+1).map(tr=>[...tr.children].map(c=>({t:c.textContent.replace(/\s+/g,' ').trim(),h:(c.querySelector('a')||{}).getAttribute?.('href')||''}))).filter(r=>r.length>1);
+    // nearby heading text
+    let hd='',el=tb;for(let i=0;i<12&&el&&hd.length<200;i++){let p=el.previousElementSibling;while(p&&hd.length<200){const tx=(p.textContent||'').replace(/\s+/g,' ').trim();if(tx&&tx.length<160)hd=tx+' | '+hd;if(/\bXI\b|Division|Batting|Bowling|Fielding/i.test(tx))break;p=p.previousElementSibling}el=el.parentElement}
+    out.push({headers,hn:headers.map(normH),rows,heading:hd});
+  });
+  return out;
+}
+const col=(T,...names)=>{for(const n of names){const i=T.hn.indexOf(n);if(i>=0)return i}return -1};
+const num=s=>{const v=parseFloat(String(s||'').replace(/[^0-9.\-]/g,''));return isNaN(v)?0:v};
+function lgKind(T){const h=T.hn;if(h.includes('player')&&(h.includes('innings')||h.includes('inns')))return 'bat';if(h.includes('player')&&h.includes('overs'))return 'bowl';if(h.includes('player')&&h.includes('catches'))return 'fld';if(h.includes('p')&&h.includes('w')&&(h.includes('total')||h.includes('pts')))return 'table';return ''}
+function lgBat(T){const g=(r,...n)=>{const i=col(T,...n);return i>=0&&r[i]?r[i].t:''};
+  return T.rows.map(r=>({n:g(r,'player'),tm:g(r,'team'),i:num(g(r,'innings','inns')),no:num(g(r,'notouts','no')),r:num(g(r,'runs')),hs:g(r,'hs','highscore'),av:num(g(r,'average','avg')),h:num(g(r,'100s')),f:num(g(r,'50s')),rpi:num(g(r,'rpi'))})).filter(x=>x.n)}
+function lgBowl(T){const g=(r,...n)=>{const i=col(T,...n);return i>=0&&r[i]?r[i].t:''};
+  return T.rows.map(r=>({n:g(r,'player'),tm:g(r,'team'),o:g(r,'overs'),m:num(g(r,'maidens')),r:num(g(r,'runs')),w:num(g(r,'wickets','wkts')),av:num(g(r,'average','avg')),b:g(r,'best'),f5:num(g(r,'5wickets','5w')),ec:num(g(r,'econ','economy')),sr:num(g(r,'sr','strikerate'))})).filter(x=>x.n)}
+function lgFld(T){const g=(r,...n)=>{const i=col(T,...n);return i>=0&&r[i]?r[i].t:''};return T.rows.map(r=>({n:g(r,'player'),c:num(g(r,'catches')),s:num(g(r,'stumpings'))})).filter(x=>x.n)}
+function lgLeague(T){
+  return T.rows.map((r,i)=>{const tc=r.find(c=>/ClubID=\d+/i.test(c.h))||r.find(c=>/[a-z]{3}/i.test(c.t)&&!/^[WLDTA\-\s]+$/.test(c.t));const g=(...n)=>{const k=col(T,...n);return k>=0&&r[k]?r[k].t:''};
+    return {pos:i+1,name:tc?tc.t:'',club:tc&&(tc.h.match(/ClubID=(\d+)/i)||[])[1]||'',P:num(g('p','pld','played')),W:num(g('w','won')),D:num(g('d','drawn')),L:num(g('l','lost')),T:num(g('t','tied')),A:num(g('a','ab','abandoned')),BP:num(g('bp','bonus')),Tot:num(g('total','pts','points')),form:g('form').replace(/[^WLDTA]/gi,'').toUpperCase()}}).filter(x=>x.name);
+}
+// club averages page → per team-number sets
+function lgClubSets(html){
+  const T=lgTables(html),sets={};let cur=0,batSeen=0;
+  T.forEach(t=>{const k=lgKind(t);if(!k)return;const m=t.heading.match(/(\d+)\s*(?:st|nd|rd|th)\s*XI/gi);let n=0;if(m){const mm=m[m.length-1].match(/(\d+)/);n=+mm[1]}
+    if(!n){if(k==='bat'){batSeen++;cur=batSeen}n=cur||1}else if(k==='bat')batSeen=n;
+    const s=sets[n]=sets[n]||{bat:[],bowl:[],fld:[]};if(k==='bat')s.bat=lgBat(t);else if(k==='bowl')s.bowl=lgBowl(t);else if(k==='fld')s.fld=lgFld(t)});
+  return sets;
+}
+async function lgRefresh(){
+  if(lgBusy)return;lgBusy=true;const errs=[];const D={at:Date.now(),season:LGCFG.season,divs:{},teams:{}};
+  const prog=t=>{lgProg=t;const e=$('#lgprog');if(e)e.textContent=t};
+  try{
+    for(const d of LGCFG.divs){prog('Reading Division '+d.name+' table…');
+      try{const h=await lgGet('leaguetable.php?DivisionID='+d.id);const t=lgTables(h).find(x=>lgKind(x)==='table');D.divs[d.id]={name:d.name,team:d.team,table:t?lgLeague(t):[]};
+        if(!t)errs.push('Division '+d.name+': no table found')}catch(e){errs.push('Division '+d.name+': '+e.message)}}
+    const clubs=new Map();Object.entries(D.divs).forEach(([id,dv])=>dv.table.forEach(r=>{if(r.club){if(!clubs.has(r.club))clubs.set(r.club,[]);clubs.get(r.club).push({name:r.name,div:+id})}}));
+    let k=0;const list=[...clubs.entries()];
+    const work=async([cid,teams])=>{
+      let cur={},prev={};
+      try{cur=lgClubSets(await lgGet('clubaves_cur.php?ClubID='+cid))}catch(e){errs.push('Club '+cid+' (this season): '+e.message)}
+      try{prev=lgClubSets(await lgGet('clubaves.php?ClubID='+cid))}catch(e){errs.push('Club '+cid+' (last season): '+e.message)}
+      teams.forEach(t=>{const n=lgNo(t.name);D.teams[lgKey(t.name)]={name:t.name,club:cid,n,div:t.div,cur:cur[n]||{bat:[],bowl:[],fld:[]},prev:prev[n]||{bat:[],bowl:[],fld:[]}}});
+      k++;prog('Reading clubs… '+k+'/'+list.length);
+    };
+    for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(work));
+    D.errs=errs;prog('Saving…');
+    await db.doc('league/data').set(JSON.parse(JSON.stringify(D)));LG=D;
+    toast(errs.length?'League data updated with '+errs.length+' problem(s)':'League data updated',4000);
+  }catch(e){toast('Could not update: '+e.message,7000)}
+  lgBusy=false;lgProg='';render();
+}
+/* analysis maths */
+function lgSeason(t){const c=t.cur||{},hasCur=(c.bat||[]).some(b=>b.i>0)||(c.bowl||[]).some(b=>b.w>0);return hasCur?{s:c,lbl:'this season'}:{s:t.prev||{bat:[],bowl:[],fld:[]},lbl:'last season'}}
+function lgStrength(t){const {s}=lgSeason(t);const bats=(s.bat||[]).filter(b=>b.i>=3).sort((a,b)=>b.av-a.av).slice(0,3),bowls=(s.bowl||[]).filter(b=>b.w>=5).sort((a,b)=>a.av-b.av).slice(0,3);
+  const ba=bats.length?bats.reduce((a,b)=>a+b.av,0)/bats.length:12,bo=bowls.length?bowls.reduce((a,b)=>a+b.av,0)/bowls.length:30;return {ba,bo,idx:ba/Math.max(8,bo)}}
+function lgThreat(tk){
+  const t=LG.teams[tk];if(!t)return null;const dv=LG.divs[t.div]||{table:[]},row=dv.table.find(r=>lgKey(r.name)===tk),n=dv.table.length||10;
+  const str=dv.table.map(r=>({k:lgKey(r.name),idx:LG.teams[lgKey(r.name)]?lgStrength(LG.teams[lgKey(r.name)]).idx:0})).sort((a,b)=>b.idx-a.idx),srank=str.findIndex(x=>x.k===tk)+1;
+  let label,level;
+  if(row&&row.P>0){const p=row.pos;label=p<=2?'Title challengers':p<=Math.ceil(n/2)?'Strong side':p>=n-1?'Struggling':'Mid-table';level=p<=2?'High':p<=Math.ceil(n/2)?'Medium':'Low'}
+  else{label=srank<=3?'Strong on paper':srank>=n-2?'Weaker on paper':'Mid-table on paper';level=srank<=3?'High':srank>=n-2?'Low':'Medium'}
+  return {row,label,level,srank,n};
+}
+function lgOurName(divId){const dv=(LG&&LG.divs[divId])||{table:[]};const r=dv.table.find(x=>x.name.toLowerCase().startsWith(LGCFG.our.toLowerCase()));return r?r.name:''}
+function lgH2H(oppName){
+  const club=lgClub(oppName).toLowerCase(),out=[];
+  for(const m of matches){if(!m||!(m.ev||[]).length)continue;const ti=m.teams.findIndex(t=>String(t.name||'').toLowerCase().includes(club));if(ti<0)continue;const ui=1-ti;if(!clubTeam(m.teams[ui]))continue;
+    let S2;try{S2=compute(m)}catch(e){continue}out.push({id:m.id,date:mDate(m),res:S2.result||'Not finished',title:m.title})}
+  return out;
+}
+function lgGuide(t){
+  const {s,lbl}=lgSeason(t),G=[];const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w);
+  const tr=bats.reduce((a,b)=>a+b.r,0),tw=bowls.reduce((a,b)=>a+b.w,0);
+  if(bats.length>=2&&tr>0){const sh=Math.round((bats[0].r+bats[1].r)*100/tr);if(sh>=40)G.push(`Their batting leans on <b>${esc(bats[0].n)}</b> and <b>${esc(bats[1].n)}</b> (${sh}% of their runs ${lbl}). Getting those two early is the key.`)}
+  const dm=(s.bat||[]).filter(b=>b.i>=3).sort((a,b)=>b.av-a.av)[0];if(dm)G.push(`Danger man: <b>${esc(dm.n)}</b>, averaging ${dm.av.toFixed(1)} (HS ${esc(dm.hs||'–')}).`);
+  if(bowls.length&&tw>0){const sh=Math.round(bowls[0].w*100/tw);if(sh>=25)G.push(`<b>${esc(bowls[0].n)}</b> carries their attack (${bowls[0].w} wickets, ${sh}% of their total, econ ${bowls[0].ec.toFixed(2)}). See him off and target the others.`)}
+  const leaky=(s.bowl||[]).filter(b=>num(b.o)>=10&&b.ec>=5.5).sort((a,b)=>b.ec-a.ec).slice(0,2);if(leaky.length)G.push(`Runs on offer against ${leaky.map(b=>`<b>${esc(b.n)}</b> (econ ${b.ec.toFixed(2)})`).join(' and ')}.`);
+  const tight=(s.bowl||[]).filter(b=>num(b.o)>=15&&b.ec>0&&b.ec<=3.8).sort((a,b)=>a.ec-b.ec)[0];if(tight)G.push(`<b>${esc(tight.n)}</b> is their tightest bowler (econ ${tight.ec.toFixed(2)}). Rotate the strike rather than force it.`);
+  const deep=(s.bat||[]).filter(b=>b.i>=3&&b.av>=20).length;G.push(deep>=4?`Deep batting: ${deep} players average 20+. Don't relax after the top order.`:deep<=1?`Thin batting: ${deep} player${deep===1?'':'s'} average 20+. Wickets in clusters could finish it quickly.`:`${deep} players average 20+.`);
+  const fl=(s.fld||[]).slice().sort((a,b)=>b.c-a.c)[0];if(fl&&fl.c>=5)G.push(`Safe hands: <b>${esc(fl.n)}</b> took ${fl.c} catches ${lbl}.`);
+  return G;
+}
+/* views */
+function lgStale(){return !LG||!LG.at||Date.now()-LG.at>24*3600e3}
+function rAnalysis(){
+  const sub=view.slice(8);if(sub.startsWith('-')){rAnReport(decodeURIComponent(sub.slice(1)));return}
+  const d=LGCFG.divs[anTab]||LGCFG.divs[0]||{},dv=LG&&LG.divs[d.id];const our=lgOurName(d.id);
+  app.innerHTML=head(`<h1 style="color:#fff">Analysis</h1><p style="color:#cfe3d8;margin:0">Cherwell League data${LG&&LG.at?' · updated '+new Date(LG.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}</p>`)+`<div class="band">
+  <div class="row" style="gap:6px;margin-bottom:12px">${LGCFG.divs.map((x,i)=>`<button data-a="antab" data-v="${i}" class="${anTab===i?'on':''}">${esc(x.team)} · Div ${esc(x.name)}</button>`).join('')}<button data-a="anview" data-v="${anView==='table'?'players':'table'}">${anView==='table'?'MKCC player stats':'Division & opponents'}</button></div>
+  <div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center;justify-content:space-between"><span class="sm" id="lgprog">${lgBusy?esc(lgProg||'Working…'):lgStale()?'League data is more than a day old.':'League data is up to date.'}</span><button class="${lgStale()?'pri':''}" data-a="lgref" ${lgBusy?'disabled':''}>Refresh league data</button></div>
+  ${LG&&LG.errs&&LG.errs.length?`<details><summary class="sm" style="color:var(--red)">${LG.errs.length} problem(s) on last refresh</summary><p class="sm">${LG.errs.map(esc).join('<br>')}</p></details>`:''}</div>
+  ${!LG?'<p class="mute">No league data yet. Tap <b>Refresh league data</b>. It takes about 20–40 seconds.</p>':anView==='players'?anPlayers(d):anTable(d,dv,our)}
+  <details style="margin-top:16px"><summary class="sm" style="cursor:pointer">League settings</summary>
+  <div class="grid2"><div><label for="lg_season">Season number (2027 = 58)</label><input id="lg_season" type="number" value="${esc(LGCFG.season)}"></div><div><label for="lg_our">Our club name on the league site</label><input id="lg_our" value="${esc(LGCFG.our)}"></div></div>
+  ${LGCFG.divs.map((x,i)=>`<div class="grid2"><div><label>${esc(x.team)} division name</label><input data-lgdiv="${i}" data-k="name" value="${esc(x.name)}"></div><div><label>${esc(x.team)} DivisionID</label><input data-lgdiv="${i}" data-k="id" type="number" value="${esc(x.id)}"></div></div>`).join('')}
+  <p class="sm mute">DivisionID is the number in the league table address, e.g. leaguetable.php?DivisionID=<b>59</b>. Change these when divisions change next season.</p><button data-a="lgcfgsave">Save settings</button></details></div>`;
+}
+function anTable(d,dv,our){
+  if(!dv||!dv.table.length)return '<p class="mute">No table found for this division. Check the DivisionID in League settings.</p>';
+  const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
+  return `<div class="card"><h2 style="margin-top:0">Division ${esc(d.name)}</h2><div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th class="r">P</th><th class="r">W</th><th class="r">L</th><th class="r">Pts</th><th>Form</th><th>Threat</th><th></th></tr></thead><tbody>
+  ${dv.table.map(r=>{const k=lgKey(r.name),us=r.name===our,th=us?null:lgThreat(k);return `<tr style="${us?'background:light-dark(#eef7f1,#16261d);font-weight:700':''}"><td>${r.pos}</td><td>${esc(r.name)}</td><td class="r">${r.P}</td><td class="r">${r.W}</td><td class="r">${r.L}</td><td class="r"><b>${r.Tot}</b></td><td>${formChips(r.form)}</td><td>${th?`<span class="sm" style="color:${lvlCol[th.level]};font-weight:700">${esc(th.label)}</span>`:'<span class="sm">Us</span>'}</td><td>${us?'':`<a class="btn" href="#analysis-${encodeURIComponent(k)}" style="min-height:34px;padding:0 10px">Report</a>`}</td></tr>`}).join('')}
+  </tbody></table></div><p class="sm mute">Before any games are played, threat is judged on paper from last season's batting and bowling averages. Once the season starts, it uses league position.</p></div>`;
+}
+const formChips=f=>String(f||'').slice(-5).split('').map(c=>`<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;margin-right:2px;font-size:11px;font-weight:800;color:#fff;background:${c==='W'?'var(--g2)':c==='L'?'var(--red)':'#888'}">${c}</span>`).join('')||'<span class="mute sm">–</span>';
+function anPlayers(d){
+  const our=lgOurName(d.id),t=our&&LG.teams[lgKey(our)];if(!t)return '<p class="mute">Our team wasn\'t found in this division. Check "Our club name" in League settings.</p>';
+  const {s,lbl}=lgSeason(t),bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w||a.av-b.av);
+  const ms=[];CLUB.members.forEach(m=>{const c=CARDS[m.id],st=c&&c.m&&c.m.s;if(!st)return;const r=+st.bat.r||0,w=+st.bowl.w||0;const nr=Math.ceil((r+1)/250)*250,nw=Math.ceil((w+1)/25)*25;if(r&&nr-r<=40)ms.push(`<b>${esc(m.name)}</b> needs ${nr-r} for ${nr} career runs`);if(w&&nw-w<=3)ms.push(`<b>${esc(m.name)}</b> needs ${nw-w} for ${nw} career wickets`)});
+  return `<div class="card"><h2 style="margin-top:0">${esc(our)} · league averages ${lbl}</h2>
+  <h3>Batting</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Inns</th><th class="r">NO</th><th class="r">Runs</th><th class="r">HS</th><th class="r">Avg</th><th class="r">50s</th><th class="r">100s</th></tr></thead><tbody>${bats.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${b.i}</td><td class="r">${b.no}</td><td class="r"><b>${b.r}</b></td><td class="r">${esc(b.hs)}</td><td class="r">${b.av.toFixed(2)}</td><td class="r">${b.f||''}</td><td class="r">${b.h||''}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">No batting yet.</td></tr>'}</tbody></table></div>
+  <h3>Bowling</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No bowling yet.</td></tr>'}</tbody></table></div>
+  <h3>Milestone watch (career, from player cards)</h3>${ms.length?'<ul>'+ms.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="sm mute">Nobody close to a milestone yet.</p>'}</div>`;
+}
+function anReportText(tk){const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t);const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,4),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w).slice(0,4);
+  const strip=h=>h.replace(/<[^>]+>/g,'');
+  return `ANALYST REPORT: ${t.name}\n${th.label} (threat ${th.level})${th.row&&th.row.P?`, ${ord(th.row.pos)} with ${th.row.Tot} pts`:''}\n\nKey batters (${lbl}):\n`+bats.map(b=>`- ${b.n}: ${b.r} runs @ ${b.av.toFixed(1)}, HS ${b.hs}`).join('\n')+`\n\nKey bowlers (${lbl}):\n`+bowls.map(b=>`- ${b.n}: ${b.w} wkts @ ${b.av?b.av.toFixed(1):'-'}, econ ${b.ec.toFixed(2)}`).join('\n')+`\n\nGuidance:\n`+lgGuide(t).map(g=>'- '+strip(g)).join('\n')}
+function rAnReport(tk){
+  if(!LG||!LG.teams||!LG.teams[tk]){app.innerHTML=head('<h1 style="color:#fff">Analyst report</h1>')+'<div class="band"><p class="mute">No league data for this team yet. Go to <a href="#analysis">Analysis</a> and tap Refresh league data.</p></div>';return}
+  const t=LG.teams[tk],th=lgThreat(tk),{s,lbl}=lgSeason(t),dv=LG.divs[t.div]||{};
+  const bats=(s.bat||[]).slice().sort((a,b)=>b.r-a.r).slice(0,5),bowls=(s.bowl||[]).slice().sort((a,b)=>b.w-a.w||a.av-b.av).slice(0,5),h2h=lgH2H(t.name);
+  const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
+  app.innerHTML=head(`<h1 style="color:#fff">${esc(t.name)}</h1><p style="color:#cfe3d8;margin:0">Analyst report · Division ${esc(dv.name||'')} · figures from ${lbl}</p>`)+`<div class="band">
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="sm mute">VERDICT</div><div style="font-size:24px;font-weight:800;color:${lvlCol[th.level]}">${esc(th.label)}</div><div class="sm">Threat: <b>${th.level}</b> · strength rank ${th.srank}/${th.n} in the division${th.row&&th.row.P?` · ${ord(th.row.pos)} place, ${th.row.Tot} pts, P${th.row.P} W${th.row.W} L${th.row.L}`:''}</div></div><div>${th.row?formChips(th.row.form):''}</div></div></div>
+  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Guidance</h3><ul>${lgGuide(t).map(g=>'<li style="margin:6px 0">'+g+'</li>').join('')}</ul></div>
+  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Key batters</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Inns</th><th class="r">Runs</th><th class="r">HS</th><th class="r">Avg</th><th class="r">50/100</th></tr></thead><tbody>${bats.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${b.i}</td><td class="r"><b>${b.r}</b></td><td class="r">${esc(b.hs)}</td><td class="r">${b.av.toFixed(2)}</td><td class="r">${b.f||0}/${b.h||0}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div>
+  <h3>Key bowlers</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="r">Overs</th><th class="r">Wkts</th><th class="r">Avg</th><th class="r">Econ</th><th class="r">Best</th></tr></thead><tbody>${bowls.map(b=>`<tr><td>${esc(b.n)}</td><td class="r">${esc(b.o)}</td><td class="r"><b>${b.w}</b></td><td class="r">${b.av?b.av.toFixed(2):'–'}</td><td class="r">${b.ec.toFixed(2)}</td><td class="r">${esc(b.b)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No figures.</td></tr>'}</tbody></table></div></div>
+  <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Head-to-head (matches scored in this app)</h3>${h2h.length?'<ul>'+h2h.map(x=>`<li>${esc(x.date)} · ${esc(x.res)} <a href="#past-${esc(x.id)}">open</a></li>`).join('')+'</ul>':'<p class="sm mute">No matches against them scored in the app yet.</p>'}</div>
+  <div class="row" style="margin-top:14px"><button class="pri" data-a="ancopy" data-v="${esc(tk)}">Copy report for WhatsApp</button><a class="btn" href="#analysis">Back to Analysis</a></div>
+  <p class="sm mute">Source: Cherwell Cricket League website (league matches only). Guidance is generated from the figures, so use it as a starting point for the team talk.</p></div>`;
+}
+function lgFindTeam(opp){if(!LG||!LG.teams)return '';const k=lgKey(opp);if(LG.teams[k])return k;const ks=Object.keys(LG.teams);return ks.find(x=>x.startsWith(k)||k.startsWith(x))||ks.find(x=>x.includes(lgKey(lgClub(opp))))||''}
+
 /* ---------- Sponsors: corner logos + offer banners ---------- */
 let sponErr=false,sponLoaded=false,SPON={list:[]},sponQ=[],sponBusy=false,sponLast={},sponT0=Date.now(),sponNowSeen=0,sponSubbed=false;
 function svgURL(s){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
@@ -1787,6 +1943,13 @@ document.addEventListener('click',async e=>{
     case 'hlty':hlF.ty=v;render();break;
     case 'hlclear':hlF={tm:'',bt:'',bw:'',ty:''};render();break;
     case 'mark':push({k:'mark',t:now});toast('Moment marked for highlights');break;
+    case 'antab':anTab=+v;render();break;
+    case 'anview':anView=v;render();break;
+    case 'lgref':lgRefresh();render();break;
+    case 'lgcfgsave':{LGCFG.season=+$('#lg_season').value||LGCFG.season;LGCFG.our=$('#lg_our').value.trim()||LGCFG.our;
+      document.querySelectorAll('[data-lgdiv]').forEach(i=>{const d=LGCFG.divs[+i.dataset.lgdiv];if(d)d[i.dataset.k]=i.dataset.k==='id'?+i.value:i.value.trim()});
+      try{await db.doc('league/cfg').set(JSON.parse(JSON.stringify(LGCFG)));toast('Saved. Tap Refresh league data.')}catch(x){toast('Could not save (check the "league" rule)')}break}
+    case 'ancopy':{try{await navigator.clipboard.writeText(anReportText(v));toast('Copied. Paste into WhatsApp')}catch(x){toast('Could not copy')}break}
     case 'cardimp':{let arr;try{arr=JSON.parse($('#cm_cardimp').value)}catch(e){toast('That text isn’t in the right format');break}
       if(!Array.isArray(arr))arr=[arr];let n=0,a=0;
       const rep2={exact:[],first:[],added:[]};
@@ -1868,6 +2031,7 @@ function mkDb(rt){
   },()=>{ready=true;render()});
   pcSub();
   sponSub();
+  if(view!=='overlay')lgSub();
   if(needSounds())soundsSub();
   if(view!=='overlay'){
     subList();
