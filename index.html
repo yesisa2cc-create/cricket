@@ -370,15 +370,19 @@ function subList(){
 }
 let privOn=false;
 const isMaster=()=>role==='master';
+let roleBusy=false;
 async function roleCheck(){
   if(!user||!db)return;
+  roleBusy=true;try{
   try{await db.get('users');role='master';
-    try{const P=firebase.auth.Auth&&firebase.auth.Auth.Persistence;if(P)await firebase.auth().setPersistence(P.LOCAL)}catch(e){}
+    try{localStorage.setItem('pcs_keep','1')}catch(e){}
+    try{if(!sessionStorage.getItem('pcs_mlocal')){sessionStorage.setItem('pcs_mlocal','1');const P=firebase.auth.Auth&&firebase.auth.Auth.Persistence;if(P)firebase.auth().setPersistence(P.LOCAL).catch(()=>{})}}catch(e){}
     usersSub();return}catch(e){}
   try{const me=await db.get('users/'+user.uid);
     if(me&&me.ok===true){role='scorer';return}
     if(!me){try{await db.doc('users/'+user.uid).set({email:user.email||'',name:'',at:Date.now(),req:true})}catch(x){}}
     role=me&&me.ok===false?'removed':'pending'}catch(e){role='pending'}
+  }finally{roleBusy=false}
 }
 function usersSub(){if(usersOn||!db)return;usersOn=true;db.list('users',a=>{USERS=a.sort((x,y)=>(x.ok===true)-(y.ok===true)||(y.at||0)-(x.at||0));if(view==='users')render()},()=>{})}
 function rPending(){
@@ -473,7 +477,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${badge(CLUB.name,CLUB.col,26)} ${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${badge(f.opp||'?','#555',26)} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a> · <a href="#colours">App colours</a></p>
-    <p class="sm mute">Version 1.24 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.24.1 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -2660,7 +2664,7 @@ function mkDb(rt){
   firebase.initializeApp(cfg);
   db=mkDb(firebase.database());
   const timer=setTimeout(()=>{if(!ready){ready=true;render()}},10000);
-  if(view!=='overlay')firebase.auth().onAuthStateChanged(async u=>{user=u;role=null;authReady=true;render();if(u){await roleCheck();if(role==='master'||role==='scorer'){privSub();pcMaybe()}}render()});else authReady=true;
+  if(view!=='overlay')firebase.auth().onAuthStateChanged(async u=>{if(u&&user&&u.uid===user.uid&&role){user=u;return}if(roleBusy&&u&&user&&u.uid===user.uid)return;user=u;role=null;authReady=true;render();if(u){await roleCheck();if(role==='master'||role==='scorer'){privSub();pcMaybe()}}render()});else authReady=true;
   db.doc(LP()).onSnapshot(s=>{
     clearTimeout(timer);
     live=s.exists?JSON.parse(JSON.stringify(s.data()||{})):{};
