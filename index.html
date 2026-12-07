@@ -477,7 +477,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${badge(CLUB.name,CLUB.col,26)} ${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${badge(f.opp||'?','#555',26)} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a> · <a href="#colours">App colours</a></p>
-    <p class="sm mute">Version 1.24.2 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.24.3 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1408,10 +1408,10 @@ function lgFindTeam(opp){if(!LG||!LG.teams)return '';const k=lgKey(opp);if(LG.te
 /* ---------- v1.17 UI: logos, ducks, live screen, scorecard, boards ---------- */
 let LOGOS={},logosSubbed=false,scTab='live',scInn=null,scoreExit=false,boardKind='',seenCard5=0,dcardUntil=0,ovCards=null;
 function logosSub(){if(logosSubbed||!db)return;logosSubbed=true;db.list('logos',a=>{LOGOS={};a.forEach(x=>{LOGOS[x.id]=x});if(view==='overlay'){ovBar();ovBoard(false)}else if(!['new','club','sponsors'].includes(view)&&!(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)))render()},()=>{})}
-function clubKeyOf(name){let s=String(name||'').toLowerCase().replace(/&/g,' and ');
+function clubKeyOf(name,_d){let s=String(name||'').toLowerCase().replace(/&/g,' and ');
   s=s.replace(/\b(1st|2nd|3rd|4th|5th|first|second|third|fourth|xi|cc|c\.c\.|cricket club|cricket|club)\b/g,' ').replace(/\s\d+\s*$/,' ').replace(/\b(i{1,3}|iv)\s*$/,' ');
   let k=s.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const sh=String(CLUB.short||'').toLowerCase();if(sh&&(k===sh||k.startsWith(sh+'-')))k=clubKeyOf(CLUB.name);
+  const sh=String(CLUB.short||'').toLowerCase();if(!_d&&sh&&(k===sh||k.startsWith(sh+'-'))){const ck=clubKeyOf(CLUB.name,1);if(ck)k=ck}
   return k}
 function logoFor(name){const k=clubKeyOf(name);if(!k)return null;if(LOGOS[k])return LOGOS[k].img;const hit=Object.keys(LOGOS).find(x=>k.startsWith(x+'-')||x.startsWith(k+'-'));return hit?LOGOS[hit].img:null}
 function badge(name,col,px,cls){const u=logoFor(name);px=px||28;
