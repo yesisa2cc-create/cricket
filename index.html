@@ -111,23 +111,23 @@ body.ov{background:var(--ovbg,transparent);overflow:hidden;height:100vh}
 .bar{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;height:calc(5.4vw*var(--k,1));display:flex;border-radius:calc(.6vw*var(--k,1));overflow:hidden;box-shadow:0 calc(.4vw*var(--k,1)) calc(1.6vw*var(--k,1)) rgba(0,0,0,.45);transition:transform .5s,opacity .5s}
 .bar.hide{transform:translateY(calc(9vw*var(--k,1)));opacity:0}
 .bar>div{display:flex;align-items:center;padding:0 calc(1.2vw*var(--k,1))}
-.b-team{background:var(--tc,#0b3b2c);gap:calc(1vw*var(--k,1));flex-shrink:0}
+.b-team{background:var(--tc,#0b3b2c);color:var(--tct,#fff);gap:calc(1vw*var(--k,1));flex-shrink:0}
 .b-team .s{font-size:calc(2.2vw*var(--k,1));font-weight:700;letter-spacing:.05em}
 .b-team .sc{font-size:calc(3.6vw*var(--k,1));font-weight:800}
 .b-team .ov{font-size:calc(1.7vw*var(--k,1));opacity:.85}
-.b-bat{background:#0f1714;flex:1.25;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
+.b-bat{background:#fff;color:#111;flex:1.25;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
 .b-bat .p,.b-bowl .p{display:flex;justify-content:space-between;gap:calc(1vw*var(--k,1));font-size:calc(1.85vw*var(--k,1));line-height:1.15;font-weight:600}
 .b-bat .p b,.b-bowl .p b{font-weight:800}
 .b-bat .p>span:first-child,.b-bowl .p>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .b-bat .p>span:last-child,.b-bowl .p>span:last-child{flex-shrink:0;white-space:nowrap}
 .b-bat .p i{font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))}
-.b-bat .p.st span:first-child::after{content:' *';color:var(--gold)}
-.b-bowl{background:#1b2621;flex:1.45;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
+.b-bat .p.st span:first-child::after{content:' *';color:#b8860b}
+.b-bowl{background:var(--fc,#1b2621);color:var(--fct,#fff);flex:1.45;min-width:0;flex-direction:column;justify-content:center;align-items:stretch!important}
 .b-dots{display:flex;gap:calc(.35vw*var(--k,1));margin-top:calc(.25vw*var(--k,1))}
-.b-dots span{min-width:calc(1.9vw*var(--k,1));height:calc(1.9vw*var(--k,1));border-radius:calc(1vw*var(--k,1));background:#33433b;display:grid;place-items:center;font-size:calc(1.2vw*var(--k,1));font-weight:700;padding:0 calc(.3vw*var(--k,1))}
+.b-dots span{min-width:calc(1.9vw*var(--k,1));height:calc(1.9vw*var(--k,1));border-radius:calc(1vw*var(--k,1));background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;font-size:calc(1.2vw*var(--k,1));font-weight:700;padding:0 calc(.3vw*var(--k,1))}
 .b-dots .c4{background:var(--g2)}.b-dots .c6{background:#2e86de}.b-dots .cW{background:var(--red)}.b-dots .cx{background:var(--gold);color:#111}
-.b-info{background:#fff;color:#0b3b2c;flex-shrink:0;max-width:calc(16vw*var(--k,1));flex-direction:column;justify-content:center;align-items:flex-start!important;font-size:calc(1.7vw*var(--k,1));font-weight:700;line-height:1.15}
-.b-info .k{font-size:calc(1.25vw*var(--k,1));color:#5a6a62;font-weight:600}
+.b-info{background:#fff;color:#111;border-left:1px solid #ddd;flex-shrink:0;max-width:calc(16vw*var(--k,1));flex-direction:column;justify-content:center;align-items:flex-start!important;font-size:calc(1.7vw*var(--k,1));font-weight:700;line-height:1.15}
+.b-info .k{font-size:calc(1.25vw*var(--k,1));color:#555;font-weight:600}
 .b-info .fhb{background:var(--gold);color:#111;padding:0 calc(.6vw*var(--k,1));border-radius:calc(.3vw*var(--k,1))}
 .title{position:absolute;left:2.2vw;right:2.2vw;bottom:2.4vw;background:#0b3b2c;border-radius:calc(.6vw*var(--k,1));padding:calc(1.4vw*var(--k,1)) calc(2vw*var(--k,1));box-shadow:0 calc(.4vw*var(--k,1)) calc(1.6vw*var(--k,1)) rgba(0,0,0,.45)}
 .title h2{font-size:calc(3.4vw*var(--k,1));margin:0}.title p{margin:calc(.2vw*var(--k,1)) 0 0;font-size:calc(1.9vw*var(--k,1));font-family:'Barlow Condensed';opacity:.9}
@@ -359,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.15.1 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.16 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -743,7 +743,7 @@ function pcBar(bar,ttl){
   let info=`<span class="k">RUN RATE</span><span>${ballsOf(ci.overs)?(ci.runs*6/ballsOf(ci.overs)).toFixed(2):'0.00'}</span>`;
   if(d.result)info=`<span>${esc(d.result)}</span>`;
   else if(d.cur>0&&d.inns[0]){const tgt=d.inns[0].runs+1;info=`<span class="k">TARGET ${tgt}</span><span>Need ${Math.max(0,tgt-ci.runs)}</span>`}
-  bar.style.setProperty('--tc',col);
+  barCols(bar,col,ti>=0&&m.teams[1-ti]?m.teams[1-ti].col:'#1b2621');
   bar.innerHTML=`<div class="b-team"><span class="s">${esc(short)}</span><span class="sc">${ci.runs}-${ci.wkts}</span><span class="ov">${esc(ci.overs||'0')} ov</span></div>
   ${bats.length||bw?`<div class="b-bat">${p(bats[0])}${p(bats[1])}</div>
   <div class="b-bowl"><div class="p"><span>${bw?esc(sn(bw.name)):''}</span><span><b>${bw?(bw.w??'')+'-'+(bw.r??''):''}</b> ${bw&&bw.o!=null?'<i style="font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))">'+esc(bw.o)+'</i>':''}</span></div><div class="sm" style="font-size:calc(1.1vw*var(--k,1));opacity:.6">via Play-Cricket</div></div>`:`<div class="b-bat" style="flex:2.6"><div class="p"><span>${esc(ci.team)}</span><span style="opacity:.7">Live score via Play-Cricket</span></div></div>`}
@@ -935,6 +935,8 @@ const stCfg={sz:1.3,bg:'transparent',ov:false,dev:false,mode:'R',fu:true,overs:f
 try{Object.assign(stCfg,JSON.parse(localStorage.getItem('stcfg')||'{}'))}catch(e){}
 const saveSt=()=>{try{localStorage.setItem('stcfg',JSON.stringify(stCfg))}catch(e){}};
 const sn=n=>{n=String(n||'').trim();if(n.length<=14)return n;const w=n.split(/\s+/);return w.length>1?w.slice(0,-1).map(x=>x[0].toUpperCase()).join(' ')+' '+w.at(-1):n};
+function barCols(bar,bc,fc){bc=bc||'#0b3b2c';fc=fc||'#1b2621';const txt=c=>{const m=String(c).replace('#','');if(m.length<6)return '#fff';const r=parseInt(m.slice(0,2),16),g=parseInt(m.slice(2,4),16),b=parseInt(m.slice(4,6),16);return (0.299*r+0.587*g+0.114*b)>165?'#111':'#fff'};
+  bar.style.setProperty('--tc',bc);bar.style.setProperty('--tct',txt(bc));bar.style.setProperty('--fc',fc);bar.style.setProperty('--fct',txt(fc))}
 const OVQ=new URLSearchParams(location.search).get('ov')==='1';
 function ovLink(){
   const q=new URLSearchParams({ov:'1',sz:String(stCfg.sz),bg:stCfg.bg,voice:stCfg.ov?'1':'0',mode:stCfg.mode,fu:stCfg.fu?'1':'0',overs:stCfg.overs?'1':'0',chat:stCfg.chat?'1':'0',crowd:stCfg.crowdOv?'1':'0',cvol:String(stCfg.cvol),rec:stCfg.rec?'1':'0'});
@@ -1407,7 +1409,7 @@ function ovBar(){
   else if(S.target&&S.inn.length===2)info=`<span class="k">${S.dlsT?'DLS ':''}TARGET ${S.target}</span><span>Need ${Math.max(0,S.target-I.runs)} from ${I.maxOv*6-I.lb}</span>`;
   else info=`<span class="k">RUN RATE</span><span>${rr(I.runs,I.lb)}</span>`;
   if(I.fh&&!I.closed)info+=`<span class="fhb">FREE HIT</span>`;
-  bar.style.setProperty('--tc',m.teams[I.bat].col||'#0b3b2c');
+  barCols(bar,m.teams[I.bat].col,m.teams[I.fld].col);
   bar.innerHTML=`<div class="b-team"><span class="s">${esc(m.teams[I.bat].short)}</span><span class="sc">${I.runs}-${I.w}</span><span class="ov">${ovs(I.lb)} ov</span></div>
   <div class="b-bat">${p(I.st,true)}${p(I.ns,false)}</div>
   <div class="b-bowl"><div class="p"><span>${bo!=null?esc(sn(nm(I.fld,bo))):''}</span><span><b>${bw?bw.w+'-'+bw.r:''}</b> ${bw?'<i style="font-style:normal;opacity:.7;font-size:calc(1.5vw*var(--k,1))">'+ovs(bw.b)+'</i>':''}</span></div><div class="b-dots">${balls.map(s=>`<span class="${cls(s)}">${esc(s==='•'?'·':s)}</span>`).join('')}</div></div>
@@ -1834,7 +1836,7 @@ function netsBar(bar,ttl){
   const c=R.cur,last=R.bats.filter(b=>b!==c).slice(-1)[0];
   if(!c&&!last){bar.classList.add('hide');ttl.innerHTML=`<div class="title"><h2>${esc(NETS.title||'Nets session')}</h2><p>Live from the nets</p></div>`;return true}
   const balls=c?c.balls.slice(-6):[];
-  bar.style.setProperty('--tc','#0b3b2c');
+  barCols(bar,'#0b3b2c','#0b3b2c');
   bar.innerHTML=`<div class="b-team"><span class="s">NETS</span></div>
   <div class="b-bat" style="flex:2"><div class="p ${c?'st':''}"><span>${c?esc(sn(c.name)):'Next batter…'}</span><span>${c?`<b>${c.r}</b> <i>(${c.b})</i>`:''}</span></div>${c?`<div class="sm" style="opacity:.75;font-size:calc(1.2vw*var(--k,1))">${c.f4} × 4 · ${c.f6} × 6${c.outs?` · <b style="color:#ff8a8a">${c.outs} out${c.outs===1?'':'s'}</b>`:''}</div>`:''}</div>
   <div class="b-bowl" style="flex:1"><div class="b-dots">${balls.map(s=>`<span class="${s==='4'?'c4':s==='6'?'c6':s==='W'?'cW':''}">${s}</span>`).join('')}</div></div>
