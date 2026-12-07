@@ -359,7 +359,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a></p>
-    <p class="sm mute">Version 1.14.3 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.14.4 · Signed in as ${esc(user&&user.email||'')} · <button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -1199,7 +1199,7 @@ function rAnalysis(){
 function anTable(d,dv,our){
   if(!dv||!dv.table.length)return '<p class="mute">No table found for this division. Check the DivisionID in League settings.</p>';
   const lvlCol={High:'var(--red)',Medium:'#d68910',Low:'var(--g2)'};
-  const pl=dv.table.some(r=>r.P>0),c=(x)=>pl?x:'';
+  const c=(x)=>x;
   return `<div class="card"><h2 style="margin-top:0">Division ${esc(d.name)}</h2><div class="scroll"><table><thead><tr>${c('<th>#</th>')}<th>Team</th>${c('<th class="r">P</th><th class="r">W</th><th class="r">L</th><th class="r">Pts</th><th>Form</th>')}<th>Last season</th><th>Threat</th><th></th></tr></thead><tbody>
   ${dv.table.map(r=>{const k=lgKey(r.name),us=r.name===our,th=us?null:lgThreat(k);return `<tr style="${us?'background:light-dark(#eef7f1,#16261d);font-weight:700':''}">${c(`<td>${r.pos}</td>`)}<td>${esc(r.name)}</td>${c(`<td class="r">${r.P}</td><td class="r">${r.W}</td><td class="r">${r.L}</td><td class="r"><b>${r.Tot}</b></td><td>${formChips(r.form)}</td>`)}<td class="sm">${(()=>{const ls=lgLast(k,d.name);return ls?`${esc(ls.div)} · ${ord(ls.pos)}${ls.move&&ls.move!=='Same tier'?` <span style="color:${ls.move==='Promoted'?'var(--g2)':'var(--red)'}">${ls.move==='Promoted'?'↑':'↓'}</span>`:''}`:'–'})()}</td><td>${th?`<span class="sm" style="color:${lvlCol[th.level]};font-weight:700">${esc(th.label)}</span>`:'<span class="sm">Us</span>'}</td><td>${us?'':`<a class="btn" href="#analysis-${encodeURIComponent(k)}" style="min-height:34px;padding:0 10px">Report</a>`}</td></tr>`}).join('')}
   </tbody></table></div><p class="sm mute">Before any games are played, threat is judged on paper from last season's batting and bowling averages. Once the season starts, it uses league position.</p></div>`;
