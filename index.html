@@ -406,12 +406,61 @@ function rUsers(){
   const pend=USERS.filter(u=>u.ok!==true&&u.ok!==false),appr=USERS.filter(u=>u.ok===true),rem=USERS.filter(u=>u.ok===false);
   app.innerHTML=head(`<h1 style="color:var(--topt,#fff)">Users</h1><p style="color:var(--topm,#cfe3d8);margin:0">Approve scorers and remove access. Only the master login sees this page.</p>`)+`<div class="band" style="max-width:720px">
   <div class="card"><b>How people join</b><p class="sm" style="margin:6px 0 0">They open the app, enter their email and a password, and tap <b>Create account</b>. They then appear here under Waiting for approval. Approved scorers can score matches and nets, fix dismissals, run the stream and share match reports. Only you can change the squad, photos, logos, sponsors, fixtures, sounds and settings.</p></div>
+  <div class="card" style="margin-top:12px"><b>Before the season</b><p class="sm" style="margin:6px 0 8px">Remove test matches, nets sessions, saved opposition squads and club members outside the 1st and 2nd XI.</p><a class="btn" href="#cleardata">Clear test data…</a></div>
   <h3>Waiting for approval (${pend.length})</h3>${pend.map(row).join('')||'<p class="sm mute">Nobody waiting.</p>'}
   <h3>Approved scorers (${appr.length})</h3>${appr.map(row).join('')||'<p class="sm mute">None yet.</p>'}
   ${rem.length?`<h3>Removed (${rem.length})</h3>${rem.map(row).join('')}`:''}</div>`;
 }
+/* ---------- clear test data (master only) ---------- */
+let CLR=null;
+const clrKeepTeamIdx=i=>/\b(1st|2nd|first|second)\b/i.test(String(CLUB.teams[i]||''));
+const clrKeepMember=m=>!m.team||m.team==='both'||clrKeepTeamIdx(+m.team);
+const clrKeepSquad=t=>{const n=String(t.name||'').toLowerCase();const club=[String(CLUB.short||''),String(CLUB.name||''),'mkcc','milton keynes'].filter(Boolean).map(x=>x.toLowerCase());return club.some(c=>c&&n.includes(c))&&/\b(1st|2nd|first|second)\b/.test(n)};
+async function clrLoad(){
+  CLR={busy:true};render();
+  try{const [m,n,t]=await Promise.all([db.get('matches'),db.get('nets'),db.get('teams')]);
+    const sq=Object.entries(t||{}).map(([id,v])=>Object.assign({id},v||{}));
+    CLR={m:Object.keys(m||{}).length,n:Object.keys(n||{}).length,sqKeep:sq.filter(clrKeepSquad),sqGo:sq.filter(x=>!clrKeepSquad(x)),
+      memKeep:CLUB.members.filter(clrKeepMember),memGo:CLUB.members.filter(x=>!clrKeepMember(x))}}
+  catch(e){CLR={err:String(e&&(e.code||e.message)||e)}}
+  render();
+}
+function rClear(){
+  if(!isMaster()){rNoAccess();return}
+  if(!CLR){clrLoad();return}
+  const env=window.APP_ENV==='dev'?'<b style="color:#c62828">DEV</b>':'<b>LIVE</b>';
+  let body='';
+  if(CLR.busy)body='<p class="mute">Counting…</p>';
+  else if(CLR.err)body=`<p>Could not read the data: ${esc(CLR.err)}</p>`;
+  else if(CLR.done)body=`<div class="card"><h3 style="margin-top:0">Done</h3><p>${esc(CLR.done)}</p><p class="sm mute">A backup file was downloaded to this device before clearing.</p><a class="btn pri" href="#home">Back to Home</a></div>`;
+  else body=`<div class="card"><h3 style="margin-top:0">Will be removed</h3><ul>
+      <li><b>${CLR.m}</b> match${CLR.m===1?'':'es'} (with their highlights and reports)</li>
+      <li><b>${CLR.n}</b> nets session${CLR.n===1?'':'s'}</li>
+      <li><b>${CLR.sqGo.length}</b> saved squad${CLR.sqGo.length===1?'':'s'}${CLR.sqGo.length?': '+CLR.sqGo.map(x=>esc(x.name||x.id)).join(', '):''}</li>
+      <li><b>${CLR.memGo.length}</b> club member${CLR.memGo.length===1?'':'s'} not in the 1st or 2nd XI${CLR.memGo.length?': '+CLR.memGo.map(x=>esc(x.name)).join(', '):''}</li></ul>
+      <h3>Stays</h3><ul><li>${CLR.memKeep.length} club members in the 1st/2nd XI, with photos, career cards and imported figures</li><li>Saved squads kept: ${CLR.sqKeep.map(x=>esc(x.name)).join(', ')||'none'}</li><li>Club logos, sponsors, sounds, fixtures, Analysis, users and settings</li></ul>
+      <p class="sm mute">Career figures go back to the imported Play-Cricket starting figures, because the app matches are removed.</p></div>
+    <div class="card" style="margin-top:12px"><p style="margin-top:0">A backup file is downloaded to this device first. Type <b>CLEAR</b> to confirm.</p><input id="clr_ok" placeholder="Type CLEAR" autocomplete="off">
+      <div class="row" style="margin-top:10px"><button class="pri" data-a="clrgo" style="background:#c62828;border-color:#c62828">Back up and clear</button><a class="btn" href="#home">Cancel</a></div></div>`;
+  app.innerHTML=head(`<h1 style="color:var(--topt,#fff)">Clear test data</h1><p style="color:var(--topm,#cfe3d8);margin:0">This is the ${env} site. Use once before the season starts.</p>`)+`<div class="band" style="max-width:720px">${body}</div>`;
+}
+async function clrGo(){
+  if((($('#clr_ok')||{}).value||'').trim().toUpperCase()!=='CLEAR'){toast('Type CLEAR to confirm');return}
+  CLR.busy=true;render();
+  try{
+    const paths=['matches','nets','teams','club','cards','live','fixtures','sponsors','logos','users'];const dump={};
+    for(const p of paths){try{dump[p]=await db.get(p)}catch(e){dump[p]='(not readable)'}}
+    const blob=new Blob([JSON.stringify(dump,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pavilion-backup-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();
+    const keep={};(CLR.sqKeep||[]).forEach(x=>{const o=Object.assign({},x);delete o.id;keep[x.id]=o});
+    await db.doc('matches').set(null);await db.doc('nets').set(null);await db.doc('teams').set(Object.keys(keep).length?keep:null);
+    const gone=CLR.memGo.length;CLUB.members=CLR.memKeep.slice();await clubSave();
+    for(const lp of ['live/current','live/ch2']){try{const cur=await db.get(lp);await db.doc(lp).set(cur&&cur.theme?{theme:cur.theme}:null)}catch(e){}}
+    CLR={done:`Removed ${CLR.m} matches, ${CLR.n} nets sessions, ${CLR.sqGo.length} saved squads and ${gone} club members.`};
+  }catch(e){CLR={err:'Stopped part-way: '+String(e&&(e.code||e.message)||e)+'. Your backup file has everything.'}}
+  render();
+}
 function rNoAccess(){app.innerHTML=head(`<h1 style="color:var(--topt,#fff)">Club admin only</h1>`)+`<div class="band" style="max-width:560px"><div class="card"><p>Only the club admin (master login) can change this page. Scorers can score matches and nets, run the stream and share match reports.</p><a class="btn pri" href="#home">Back to Home</a></div></div>`}
-const MASTER_VIEWS=['users','sponsors','logos','sounds','dls','club'];
+const MASTER_VIEWS=['users','sponsors','logos','sounds','dls','club','cleardata'];
 function privSub(){// needs sign-in: squads, club members, relay address
   if(privOn||!db||!user||view==='overlay')return;privOn=true;
   db.teams(a=>{teams=a;refreshSquadSel()});
@@ -440,7 +489,7 @@ function render(){
   if(isPast()){rPast();return}
   if(view.startsWith('netsum-')){rNetSum(view.slice(7));return}
   if(view==='analysis'||view.startsWith('analysis-')){rAnalysis();return}
-  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets,sponsors:rSponsors,logos:rLogos,colours:rColours,report:rReport,users:rUsers}[view]||rHome)();
+  ({home:rHome,new:rNew,score:rScore,card:rCard,hl:rHl,dls:rDls,stream:rStream,matches:rMatches,sounds:rSounds,fixtures:rFixtures,club:rClub,nets:rNets,sponsors:rSponsors,logos:rLogos,colours:rColours,report:rReport,users:rUsers,cleardata:rClear}[view]||rHome)();
 }
 let pastBar='',pastTab='card';
 const isPast=()=>view.startsWith('past-');
@@ -484,7 +533,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${badge(CLUB.name,CLUB.col,26)} ${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${badge(f.opp||'?','#555',26)} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a> · <a href="#colours">App colours</a></p>
-    <p class="sm mute">Version 1.26.1 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.27 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -2740,6 +2789,7 @@ document.addEventListener('click',async e=>{
       if(match)commentate(f,Object.assign({},stCfg,{voice:true}));else speak(beats('A',"tense:Up in the air...|hype:and that is GONE! Six!",{},'big').concat(beats('B',"warm:Absolutely magnificent.",{},'warm')),Object.assign({},stCfg,{voice:true}));break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
     case 'stcopyw':{try{await navigator.clipboard.writeText(wLink());toast("Supporters' link copied")}catch(x){$('#st_watch').select();toast('Select and copy the link')}break}
+    case 'clrgo':clrGo();break;
     case 'stcopy2':{const L=ovLink(2);try{await navigator.clipboard.writeText(L);toast('Channel 2 link copied')}catch(x){const ta=$('#st_link2');ta.select();toast('Select and copy the link')}break}
     case 'chswitch':chSet(+v);location.reload();break;
     case 'signout':firebase.auth().signOut();break;
@@ -2752,10 +2802,12 @@ document.addEventListener('click',async e=>{
 });
 function showErr(msg){try{let d=document.getElementById('errbar');if(!d){d=document.createElement('div');d.id='errbar';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#b3001b;color:#fff;padding:10px 12px;border-radius:10px;font:13px/1.35 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='Something went wrong (tap to hide). Please screenshot this:\n'+String(msg).slice(0,600)}catch(e){}}
 if(!OVQ){addEventListener('error',e=>showErr((e.message||'')+' @'+(e.lineno||'')+':'+(e.colno||'')+'\n'+((e.error&&e.error.stack)||'').split('\n').slice(0,4).join('\n')));addEventListener('unhandledrejection',e=>showErr('Promise: '+((e.reason&&(e.reason.stack||e.reason.message))||e.reason)))}
+if(window.APP_ENV==='dev'&&!OVQ){document.title='[DEV] '+document.title;const devBar=()=>{const b=document.createElement('div');b.textContent='DEV – test environment (not the live app)';b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99998;background:#c62828;color:#fff;text-align:center;font:700 12px/22px sans-serif;letter-spacing:.04em;pointer-events:none';document.body.appendChild(b);document.body.style.paddingTop='22px'};if(document.readyState==='loading')addEventListener('DOMContentLoaded',devBar);else devBar()}
 function route(){
   const h=OVQ?'overlay':(location.hash||'#home').slice(1)||'home';
   if(view==='overlay'&&h!=='overlay'){ovBuilt=false;ovOn=false;location.reload();return}
   if(h!==view&&(h.startsWith('past-')||view.startsWith('past-')))hlF={tm:'',bt:'',bw:'',ty:''};
+  if(h==='cleardata'&&view!=='cleardata')CLR=null;
   view=h;sheet=null;if(!WQ&&needSounds())soundsSub();try{render()}catch(e){showErr('render '+view+': '+(e&&e.stack||e))}
 }
 addEventListener('hashchange',route);
