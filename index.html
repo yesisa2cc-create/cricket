@@ -40,6 +40,11 @@ input,select,textarea{font:16px Barlow,sans-serif;width:100%;min-height:44px;pad
 textarea{min-height:150px}
 label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .thsw{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.thsw button{width:44px;min-height:44px;padding:0;border-radius:50%;border:2px solid var(--line)}.thsw button.on{outline:3px solid var(--gold);outline-offset:2px}input[type=color]{padding:2px;height:52px;cursor:pointer}
+.wcard .wl{display:flex;align-items:center;gap:10px;padding:5px 0}.wcard .wn{flex:1;font-weight:700}.wcard .ws{font-size:18px}
+.wlink{color:inherit;text-decoration:none;display:block}.wlive{color:#e53935;font-weight:800;font-size:13px;letter-spacing:.05em;animation:pmBlink 1.4s infinite}
+.wres{display:block;color:inherit;text-decoration:none;margin-top:8px}.wvid{position:relative;padding-top:56.25%;margin-top:10px;border-radius:10px;overflow:hidden;background:#000}.wvid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.wfl{display:grid;grid-template-columns:42px 1fr auto;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}.wov{font-weight:700;color:var(--mute)}.c4t{color:#1565c0}.c6t{color:#6a1b9a}.cWt{color:#c62828}
+body.wq .lnk{pointer-events:none}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
 /* top live block */
@@ -423,6 +428,7 @@ function nav(){
   return '<nav>'+L.map(([h,t])=>`<a href="#${h}" class="${view===h?'cur':''}">${t}</a>`).join('')+'</nav>';
 }
 function render(){
+  if(WQ){wRender();return}
   document.body.className=view==='overlay'?'ov':'';
   if(view==='overlay'){ovBuild();return}
   if(cfgMissing){app.innerHTML=`<div class="band"><h1>One setup step left</h1><p>Paste your Firebase web config into <b>config.js</b> (see SETUP.md), upload it, then reload this page.</p></div>`;return}
@@ -477,7 +483,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${badge(CLUB.name,CLUB.col,26)} ${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${badge(f.opp||'?','#555',26)} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a> · <a href="#colours">App colours</a></p>
-    <p class="sm mute">Version 1.24.3 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.25 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -930,6 +936,7 @@ function rScore(){
     <button data-a="showcard" class="${live.show==='card'?'on':''}">${live.show==='card'?'Hide scorecard':'Scorecard on stream'}</button>
     <button data-a="drinks" class="${live.drinks?'on':''}">${live.drinks?'🥤 Drinks ON (tap to end)':'🥤 Drinks'}</button></div>
     ${cardButtons()}
+    <label for="sc_yt" style="margin-top:10px">YouTube link for supporters (Watch buttons on the live score page)</label><input id="sc_yt" value="${esc(match&&match.yt||'')}" placeholder="Paste the stream link from YouTube Share">
     <p class="sm mute" style="margin:8px 0 0">Tap “Stream is live now” the moment you go live. Use ★ Mark moment for anything worth a clip that isn't scored: a dropped catch, a great stop, a near miss.</p></div></div></div></div>`;
 }
 
@@ -1074,6 +1081,7 @@ const sn=n=>{n=String(n||'').trim();if(n.length<=14)return n;const w=n.split(/\s
 function barCols(bar,bc,fc){bc=bc||'#0b3b2c';fc=fc||'#1b2621';const txt=c=>{const m=String(c).replace('#','');if(m.length<6)return '#fff';const r=parseInt(m.slice(0,2),16),g=parseInt(m.slice(2,4),16),b=parseInt(m.slice(4,6),16);return (0.299*r+0.587*g+0.114*b)>165?'#111':'#fff'};
   bar.style.setProperty('--tc',bc);bar.style.setProperty('--tct',txt(bc));bar.style.setProperty('--fc',fc);bar.style.setProperty('--fct',txt(fc))}
 const OVQ=new URLSearchParams(location.search).get('ov')==='1';applyTheme();
+const WQ=!OVQ&&new URLSearchParams(location.search).get('watch')==='1';
 const OVCH=OVQ&&new URLSearchParams(location.search).get('ch')==='2'?2:1;
 let myCh=1;try{myCh=localStorage.getItem('pcs_ch')==='2'?2:1}catch(e){}
 function LP(){return (OVQ?OVCH:myCh)===2?'live/ch2':'live/current'}
@@ -1669,6 +1677,99 @@ function rReport(){
   <p class="sm mute" style="margin-bottom:0">Share on WhatsApp opens WhatsApp with the report ready to send to a chat or group. The story is written from the ball-by-ball record. Tap Reword for a different version. Changing the player of the match or notes rebuilds the text.</p></div></div>`;
   repFill();
 }
+/* ---------- supporters' viewer (?watch=1) ---------- */
+const W={live:{1:{},2:{}},m:{},subs:{},tab:{},embed:{},listOn:false};
+function wBoot(){
+  ready=true;authReady=true;
+  [1,2].forEach(c=>{db.doc(c===2?'live/ch2':'live/current').onSnapshot(s=>{W.live[c]=s.exists?JSON.parse(JSON.stringify(s.data()||{})):{};
+    if(c===1&&W.live[1].theme)applyTheme(W.live[1].theme);
+    const id=W.live[c].mode==='nets'?null:W.live[c].matchId;if(id)wSub(id);render()},()=>{})});
+  logosSub();
+  db.list('fixtures',a=>{FIX=a;render()},()=>{});
+  subList();
+  render();
+}
+function wSub(id){if(!id||W.subs[id])return;W.subs[id]=db.doc('matches/'+id).onSnapshot(s=>{if(s.exists){W.m[id]=norm(s.data());render()}},()=>{})}
+function wMatch(id){return W.m[id]||matches.find(x=>x.id===id)||null}
+function wLink(){return location.origin+location.pathname+'?watch=1'}
+function wStatus(m,S2){
+  const I=S2.cur||S2.inn[S2.inn.length-1];
+  if(S2.result)return {live:false,txt:S2.result};
+  if(!S2.inn.length||(!I.lb&&!I.runs&&I.st==null))return {live:false,txt:`${tn(m.toss.w)} won the toss and chose to ${m.toss.el} · starting soon`,pre:true};
+  if(S2.inn.length===2&&S2.target){const need=Math.max(0,S2.target-I.runs),bl=I.maxOv*6-I.lb;return {live:true,txt:`${tn(I.bat)} need ${need} from ${bl} ball${bl===1?'':'s'} · RRR ${bl?(need*6/bl).toFixed(2):'-'}`}}
+  if(I.closed)return {live:true,txt:'Innings break'};
+  return {live:true,txt:`CRR ${rr(I.runs,I.lb)}`};
+}
+function wYt(m){const u=matchYt(m);const id=ytId(u);return id?{url:u,id}:null}
+function wYtBlock(m){
+  const y=wYt(m);if(!y)return '';
+  const open=W.embed[m.id];
+  return `<div class="row" style="margin-top:10px;gap:8px"><a class="btn pri" href="${esc(y.url)}" target="_blank" rel="noopener" style="background:#e62117;border-color:#e62117">▶ Watch on YouTube</a><button data-a="wembed" data-v="${esc(m.id)}">${open?'Hide video':'Watch here'}</button></div>
+  ${open?`<div class="wvid"><iframe src="https://www.youtube.com/embed/${y.id}?playsinline=1&rel=0" title="Live stream" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`:''}`;
+}
+function wCard(m,chLabel){
+  return inMatch(m,()=>{const st=wStatus(m,S);
+    const lines=[m.batFirst,1-m.batFirst].map(t=>{const J=S.inn.find(x=>x.bat===t);
+      return `<div class="wl">${badge(tn(t),m.teams[t].col,26)}<span class="wn">${esc(tn(t))}</span><span class="ws">${J?`<b>${J.runs}-${J.w}</b> <span class="sm mute">(${ovs(J.lb)} ov)</span>`:'<span class="sm mute">Yet to bat</span>'}</span></div>`}).join('');
+    return `<div class="card wcard"><div class="row" style="justify-content:space-between;align-items:center"><span class="sm mute">${esc([chLabel||mDate(m),m.title].filter(Boolean).join(' · '))}</span>${st.live?'<span class="wlive">● LIVE</span>':''}</div>
+      <a class="wlink" href="#m-${esc(m.id)}">${lines}<div class="sm ${st.live?'':'mute'}" style="margin-top:6px;font-weight:600">${esc(st.txt)}</div></a>
+      ${wYtBlock(m)}
+      <div class="row" style="margin-top:8px"><a class="btn" href="#m-${esc(m.id)}">Scorecard & more →</a></div></div>`});
+}
+function wHead(sub){return `<div class="top"><div class="band"><h1 style="color:var(--topt,#fff);margin:0">Live scores</h1><p style="color:var(--topm,#cfe3d8);margin:4px 0 0">${sub||'Pitch Comedians Pavilion · updates ball by ball'}</p></div></div>`}
+function wHome(){
+  const liveIds=[];let cards='';
+  [1,2].forEach(c=>{const L=W.live[c];if(L.mode==='nets'||!L.matchId)return;const m=W.m[L.matchId];if(!m)return;
+    const S2=compute(m);if(S2.done&&Date.now()-(m.created||0)>16*3600e3)return;liveIds.push(m.id);cards+=wCard(m,c===2?'Channel 2':'Channel 1')});
+  const res=matches.filter(m=>!liveIds.includes(m.id)).map(m=>({m,S2:compute(m)})).filter(x=>x.S2.inn.length).slice(0,15);
+  app.innerHTML=wHead()+`<div class="band" style="max-width:760px">
+    <h3>Live now</h3>${cards||'<div class="card"><p class="mute" style="margin:0">No match is live right now. Check back on match day.</p></div>'}
+    <h3 style="margin-top:22px">Recent results</h3>${res.length?res.map(({m})=>inMatch(m,()=>`<a class="card wres" href="#m-${esc(m.id)}"><div class="sm mute">${esc(mLabel(m))}</div><div style="font-weight:600;margin-top:2px">${S.inn.map(I=>`${esc(tn(I.bat))} ${I.runs}-${I.w}`).join(' · ')}</div><div class="sm">${esc(S.result||'In progress')}</div></a>`)).join(''):'<p class="sm mute">No results yet.</p>'}
+    <p class="sm mute" style="margin-top:24px;text-align:center">Pitch Comedians Pavilion · Milton Keynes CC</p></div>`;
+}
+function wFeedLine(f){
+  const b=nm(f.team,f.bat),bo=nm(1-f.team,f.bowl);let o;
+  if(f.type==='W')o=`<b class="cWt">OUT!</b> ${esc(nm(f.team,f.out))} ${esc(f.dis||'')} ${f.or} (${f.ob})`;
+  else if(f.type==='4')o='<b class="c4t">FOUR</b>';else if(f.type==='6')o='<b class="c6t">SIX</b>';
+  else if(f.type==='wd')o=`Wide${f.runs>1?', '+f.runs+' runs':''}`;else if(f.type==='nb')o=`No-ball${f.runs>1?', '+f.runs+' runs':''}`;
+  else if(f.type==='b'||f.type==='lb')o=`${f.runs} ${f.type==='b'?'bye':'leg bye'}${f.runs===1?'':'s'}`;
+  else o=f.runs?`${f.runs} run${f.runs===1?'':'s'}`:'no run';
+  return `<div class="wfl"><span class="wov">${ovb(f)}</span><span>${esc(bo)} to ${esc(b)}, ${o}${f.ms?` · <b>${f.ms} up for ${esc(b)}</b>`:''}</span><span class="sm mute">${f.score||''}</span></div>`;
+}
+function wMatchPage(id){
+  wSub(id);const m=wMatch(id);
+  if(!m){app.innerHTML=wHead('Loading match…')+`<div class="band"><a href="#home">← All matches</a></div>`;return}
+  inMatch(m,()=>{
+    const st=wStatus(m,S),started=S.inn.length&&!st.pre;let tab=W.tab[id]||(S.done?'summary':started?'live':'card');
+    const T=(k,l)=>`<button data-a="wtab" data-k="${esc(id)}" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`;
+    let body='';
+    if(tab==='live')body=S.cur&&!S.done?liveInfoHtml(S.cur):`<div class="card"><p style="margin:0"><b>${esc(st.txt)}</b></p></div>`;
+    else if(tab==='card'){const k0=scInn;try{body=scorecardHtml(false)}finally{scInn=k0}}
+    else if(tab==='summary'){
+      let story='';if(S.done){try{story=repStory(0).slice(0,-1).map(p=>`<p>${esc(p)}</p>`).join('')}catch(e){}}
+      const potm=m.rep&&m.rep.potm?`<p><b>🏅 Player of the match:</b> ${esc(m.rep.potm)}</p>`:'';
+      const feed=S.feed.filter(f=>f.type!=='end').slice(-60).reverse();
+      body=`<div class="card"><h3 style="margin-top:0">${esc(S.result||st.txt)}</h3>${potm}${story||(S.done?'':'<p class="sm mute">The full match story appears here when the game ends.</p>')}</div>
+        <div class="card" style="margin-top:12px"><h3 style="margin-top:0">${S.done?'Last 60 balls':'Ball by ball'}</h3>${feed.length?feed.map(wFeedLine).join(''):'<p class="sm mute">No balls bowled yet.</p>'}</div>`;
+    }
+    else body=hlListHtml();
+    app.innerHTML=wHead(esc([m.title,mDate(m)].filter(Boolean).join(' · ')))+`<div class="band" style="max-width:860px"><a href="#home" class="sm">← All matches</a>
+      ${wCard(m,'')}
+      <div class="row sctabs" style="margin:14px 0 10px">${T('live','Live')}${T('card','Scorecard')}${T('summary','Summary')}${T('hl','Highlights')}</div>
+      <div id="wbody">${body}</div></div>`;
+  });
+}
+function wRender(){
+  document.body.className='wq';
+  if(cfgMissing){app.innerHTML='<div class="band"><p>Live scores are not available right now.</p></div>';return}
+  if(view.startsWith('m-'))wMatchPage(view.slice(2));else wHome();
+}
+function wClick(el,a,v){
+  if(a==='wtab'){W.tab[el.dataset.k]=v;render();return}
+  if(a==='wembed'){W.embed[v]=!W.embed[v];render();return}
+  if(a==='scinn'){scInn=+v;render();return}
+}
+
 function hlListHtml(){
   if(!S||!S.feed.length)return '<p class="mute">Nothing yet.</p>';
   return S.inn.map((I,k)=>{const L=S.feed.filter(f=>f.inn===k&&(f.type==='4'||f.type==='6'||f.type==='W'||f.ms));
@@ -1685,9 +1786,9 @@ function thPush(t){try{setLive({theme:t&&t.stream?{top:thHex(t.top)?t.top:'#0b3b
 function thHex(c){return /^#[0-9a-f]{6}$/i.test(c||'')}
 function thLum(c){const r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16);return 0.299*r+0.587*g+0.114*b}
 function thMix(c,w,p){const h=(x,i)=>parseInt(x.slice(1+i*2,3+i*2),16);return '#'+[0,1,2].map(i=>Math.round(h(c,i)*(1-p)+h(w,i)*p).toString(16).padStart(2,'0')).join('')}
-function applyTheme(){
+function applyTheme(tt){
   if(typeof OVQ!=='undefined'&&OVQ)return;
-  const t=thGet(),R=document.documentElement.style;
+  const t=tt||thGet(),R=document.documentElement.style;
   ['--top','--topt','--topm','--topn','--chase','--bg','--card','--line','color-scheme'].forEach(v=>R.removeProperty(v));
   let tc='#0b3b2c';
   if(thHex(t.top)){const L=thLum(t.top)>165;tc=t.top;
@@ -1896,6 +1997,8 @@ function rStream(){
   <div class="row" style="margin-top:8px"><button class="pri" data-a="stcopy">Copy link</button><a class="btn" href="${esc(ovLink())}" target="_blank" rel="noopener">Preview</a></div>
   <label for="st_link2">${chName(2)}: for a second match at the same time</label><textarea id="st_link2" readonly style="min-height:90px;font-size:14px">${esc(ovLink(2))}</textarea>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="stcopy2">Copy link</button><a class="btn" href="${esc(ovLink(2))}" target="_blank" rel="noopener">Preview</a></div>
+  <label for="st_watch">Live score page for supporters (no sign-in, both channels)</label><textarea id="st_watch" readonly style="min-height:60px;font-size:14px">${esc(wLink())}</textarea>
+  <div class="row" style="margin-top:8px"><button class="pri" data-a="stcopyw">Copy supporters' link</button><a class="btn" href="${esc(wLink())}" target="_blank" rel="noopener">Open</a></div>
   <div class="card" style="margin-top:12px;background:var(--bg)"><b>This device is on ${chName(myCh)}.</b><p class="sm mute" style="margin:4px 0 8px">New matches and nets started here go to this channel unless you pick another on the New match form.</p><button data-a="chswitch" data-v="${myCh===2?1:2}">Switch this device to ${chName(myCh===2?1:2)}</button></div>
   <p class="sm mute">Anyone with the link can see the score strip (that's the point: it goes on a public stream). Only signed-in scorers can change scores.</p></div></div>
   <div class="card" style="margin-top:14px"><h2>Play-Cricket relay</h2><p class="sm">Needed for “Follow Play-Cricket”. Paste the address of your Cloudflare Worker (it ends in <code>.workers.dev</code>).</p>
@@ -2449,6 +2552,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.splogo!=null&&t.files&&t.files[0]){const s=SPON.list[+t.dataset.splogo];shrinkImg(t.files[0],480,200).then(u=>{if(u.length>400000){toast('That image is too big even after shrinking');return}s.logo=u;sponSave().then(render);toast('Logo uploaded')},()=>toast('Could not read that image'))}
   if(t.id==='hl_src'){hlSrc=t.value;hlF={tm:'',bt:'',bw:'',ty:''};render()}
   if(t.id==='hla_bt'){hlA.bt=t.value;hlA.ms=[];render()}if(t.id==='hla_bw'){hlA.bw=t.value;hlA.ms=[];render()}if(t.dataset.hlm){const id=t.dataset.hlm;hlA.ms=t.checked?[...new Set([...hlA.ms,id])]:hlA.ms.filter(x=>x!==id);render()}
+  if(t.id==='sc_yt'&&match){const u=t.value.trim();if(u&&!ytId(u)){toast('That doesn’t look like a YouTube video link')}else{match.yt=u;db.doc('matches/'+match.id+'/yt').set(u||null).then(()=>toast(u?'YouTube link saved':'Link removed'),()=>toast('Could not save'))}}
   if(t.id==='hl_yt'){const m=(hlSrc&&hlSrc!=='all')?hlMatches().find(x=>x.id===hlSrc):match;const u=t.value.trim();
     if(u&&!ytId(u)){toast('That doesn’t look like a YouTube video link')}else if(m){m.yt=u;db.doc('matches/'+m.id+'/yt').set(u||null).then(()=>{toast(u?'YouTube link saved':'Link removed');render()},()=>toast('Could not save'))}}
   if(t.id==='hl_tm'){hlF.tm=t.value;render()}if(t.id==='hl_bt'){hlF.bt=t.value;render()}if(t.id==='hl_bw'){hlF.bw=t.value;render()}
@@ -2479,6 +2583,7 @@ const authMsg=x=>{const c=String(x&&x.code||'');return /invalid|wrong|not-found|
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-a]');if(!el)return;
   const a=el.dataset.a,v=el.dataset.v,I=S&&S.cur;
+  if(WQ){wClick(el,a,v);return}
   const now=Date.now();
   switch(a){
     case 'run':push({k:'ball',r:+v,t:now});break;
@@ -2629,6 +2734,7 @@ document.addEventListener('click',async e=>{
       const f=v==='W'?Object.assign(demo,{type:'W',how:'caught',out:0,or:42,ob:23,fn:'the keeper'}):Object.assign(demo,{type:v});
       if(match)commentate(f,Object.assign({},stCfg,{voice:true}));else speak(beats('A',"tense:Up in the air...|hype:and that is GONE! Six!",{},'big').concat(beats('B',"warm:Absolutely magnificent.",{},'warm')),Object.assign({},stCfg,{voice:true}));break}
     case 'stcopy':{const L=ovLink();try{await navigator.clipboard.writeText(L);toast('Link copied')}catch(x){const ta=$('#st_link');ta.select();toast('Select and copy the link')}break}
+    case 'stcopyw':{try{await navigator.clipboard.writeText(wLink());toast("Supporters' link copied")}catch(x){$('#st_watch').select();toast('Select and copy the link')}break}
     case 'stcopy2':{const L=ovLink(2);try{await navigator.clipboard.writeText(L);toast('Channel 2 link copied')}catch(x){const ta=$('#st_link2');ta.select();toast('Select and copy the link')}break}
     case 'chswitch':chSet(+v);location.reload();break;
     case 'signout':firebase.auth().signOut();break;
@@ -2645,7 +2751,7 @@ function route(){
   const h=OVQ?'overlay':(location.hash||'#home').slice(1)||'home';
   if(view==='overlay'&&h!=='overlay'){ovBuilt=false;ovOn=false;location.reload();return}
   if(h!==view&&(h.startsWith('past-')||view.startsWith('past-')))hlF={tm:'',bt:'',bw:'',ty:''};
-  view=h;sheet=null;if(needSounds())soundsSub();try{render()}catch(e){showErr('render '+view+': '+(e&&e.stack||e))}
+  view=h;sheet=null;if(!WQ&&needSounds())soundsSub();try{render()}catch(e){showErr('render '+view+': '+(e&&e.stack||e))}
 }
 addEventListener('hashchange',route);
 
@@ -2665,6 +2771,7 @@ function mkDb(rt){
   if(!window.firebase||!cfg||!cfg.apiKey||/PASTE/.test(cfg.apiKey)){cfgMissing=true;ready=true;render();return}
   firebase.initializeApp(cfg);
   db=mkDb(firebase.database());
+  if(WQ){wBoot();return}
   const timer=setTimeout(()=>{if(!ready){ready=true;render()}},10000);
   if(view!=='overlay')firebase.auth().onAuthStateChanged(async u=>{if(u&&user&&u.uid===user.uid&&role){user=u;return}if(roleBusy&&u&&user&&u.uid===user.uid)return;user=u;role=null;authReady=true;render();if(u){await roleCheck();if(role==='master'||role==='scorer'){privSub();pcMaybe()}}render()});else authReady=true;
   db.doc(LP()).onSnapshot(s=>{
