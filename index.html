@@ -344,8 +344,8 @@ async function save(){
   saving=false;
 }
 function push(ev){if(!match)return;const _pS=S;match.ev.push(ev);S=compute(match);try{cardDetect(_pS,S)}catch(e){}sheet=null;save();render();
-  if(stCfg.crowd&&(ev.k==='ball'||ev.k==='end')){crowdInit(stCfg.cvol);const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)crowdEvent(f,stCfg)}
-  if(stCfg.dev&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1){ensureCtx();commentate(f,Object.assign({},stCfg,{voice:true}))}}}
+  if(stCfg.crowd&&!live.muteX&&(ev.k==='ball'||ev.k==='end')){crowdInit(stCfg.cvol);const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1)crowdEvent(f,stCfg)}
+  if(stCfg.dev&&!live.muteC&&(ev.k==='ball'||ev.k==='end')){const f=S.feed[S.feed.length-1];if(f&&f.i===match.ev.length-1){ensureCtx();commentate(f,Object.assign({},stCfg,{voice:true}))}}}
 async function setLive(patch){
   live=Object.assign({},live,patch);
   try{await db.doc(LP()).set(live)}catch(e){toast('Could not update live settings')}
@@ -484,7 +484,7 @@ function rHome(){
       <div class="row" style="margin-top:10px"><a class="btn pri" href="#score">${inPlay?'Resume scoring':'Start scoring'}</a><a class="btn" href="#card">Scorecard</a></div></div>`:''}
     ${FIX.filter(f=>f.date===todayISO()).map(f=>`<div class="card" style="max-width:520px;margin:16px auto 0;text-align:left"><div class="sm" style="color:var(--g2);font-weight:700">TODAY ${esc(f.time||'')}</div><div style="font-weight:700">${badge(CLUB.name,CLUB.col,26)} ${esc(CLUB.short)} ${esc(f.team)} ${f.venue==='Away'?'@':'v'} ${badge(f.opp||'?','#555',26)} ${esc(f.opp||'TBC')}</div><div class="row" style="margin-top:10px">${f.matchId?`<a class="btn" href="#score">Go to scoring</a>`:`<button class="pri" data-a="fxstart" data-v="${esc(f.id)}">Start this match</button>`}</div></div>`).join('')}
     <p style="margin-top:26px"><a href="#fixtures">Fixtures</a> · <a href="#club">Club squad</a> · <a href="#matches">Recent matches</a> · <a href="#stream">Stream setup</a> · <a href="#sponsors">Sponsors</a> · <a href="#colours">App colours</a></p>
-    <p class="sm mute">Version 1.25.1 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
+    <p class="sm mute">Version 1.26 · Signed in as ${esc(user&&user.email||'')} (${isMaster()?'club admin':'scorer'}) · ${isMaster()?'<a href="#users">Users</a> · ':''}<button data-a="signout" style="min-height:32px;padding:0 10px;font-size:14px">Sign out</button></p>
   </div>`;
 }
 function rMatches(){
@@ -935,7 +935,7 @@ function rScore(){
    <div class="card" style="margin-top:14px"><h3>Stream</h3><div class="row">
     <button data-a="mark">★ Mark moment</button><button data-a="golive" class="${live.streamStart?'on':''}">${live.streamStart?'Live since '+new Date(live.streamStart).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Stream is live now'}</button>
     <button data-a="showcard" class="${live.show==='card'?'on':''}">${live.show==='card'?'Hide scorecard':'Scorecard on stream'}</button>
-    <button data-a="drinks" class="${live.drinks?'on':''}">${live.drinks?'🥤 Drinks ON (tap to end)':'🥤 Drinks'}</button></div>
+    <button data-a="drinks" class="${live.drinks?'on':''}">${live.drinks?'🥤 Drinks ON (tap to end)':'🥤 Drinks'}</button><button data-a="mutec" class="${live.muteC?'on':''}">${live.muteC?'🔇 Commentary OFF (tap to turn on)':'🎙️ Commentary on'}</button><button data-a="mutex" class="${live.muteX?'on':''}">${live.muteX?'🔇 Crowd OFF (tap to turn on)':'📣 Crowd on'}</button></div>
     ${cardButtons()}
     <label for="sc_yt" style="margin-top:10px">YouTube link for supporters (Watch buttons on the live score page)</label><input id="sc_yt" value="${esc(match&&match.yt||'')}" placeholder="Paste the stream link from YouTube Share">
     <p class="sm mute" style="margin:8px 0 0">Tap “Stream is live now” the moment you go live. Use ★ Mark moment for anything worth a clip that isn't scored: a dropped catch, a great stop, a near miss.</p></div></div></div></div>`;
@@ -2357,8 +2357,8 @@ function pop(f){
 let ibShown=new Set(),ovInnN=-1;
 function ovEvent(f){
   pop(f);
-  if(!live.drinks)commentate(f,ovCfg);
-  crowdEvent(f,ovCfg);
+  if(!live.drinks&&!live.muteC)commentate(f,ovCfg);
+  if(!live.muteX)crowdEvent(f,ovCfg);
   if(f.type==='W'&&f.how!=='retired hurt')setTimeout(()=>dcardShow(f),3800);
   if(f.ie){if(f.res)ovBoard(false);else{ibShown.add(f.inn);ovBoard(true,'ibreak',30000)}}
 }
@@ -2368,7 +2368,7 @@ function ovUpdate(){
   netsSeen=-1;bdTheme();
   if(S&&S.inn){const n=S.inn.length;if(ovInnN>=0&&n>ovInnN&&n>=2&&!S.done){const k=n-2;if(!ibShown.has(k)){ibShown.add(k);ovBoard(true,'ibreak',30000)}}ovInnN=n}
   if(live.card5&&live.card5!==seenCard5){seenCard5=live.card5;if(Date.now()-live.card5<15000)ovBoard(true,'card',5000)}
-  try{if(CROWD.master)CROWD.master.gain.value=live.drinks?(ovCfg.cvol||.6)*.2:(ovCfg.cvol||.6)}catch(e){}
+  try{if(CROWD.master)CROWD.master.gain.value=live.muteX?0:live.drinks?(ovCfg.cvol||.6)*.2:(ovCfg.cvol||.6)}catch(e){}
   ovBar();
   if(S){
     if(seen<0)seen=S.feed.length;
@@ -2473,7 +2473,7 @@ function rNets(){
   ${NETS.mins>0?`<div style="margin-top:8px"><span class="sm mute">TIME LEFT </span><b id="ntimer" style="font-size:26px">${(()=>{const l=netsLeft(c);return l>0?mmss(l):'TIME UP'})()}</b></div>`:''}</div>`:'<p class="mute">No batter in. Choose who bats next.</p>'}</div>
   ${c&&!netsPick?`<div class="card" style="margin-top:12px"><div class="opts" style="grid-template-columns:repeat(3,1fr)">${[0,1,2,3,4,6].map(r=>`<button class="${r===4||r===6?'pri':''}" data-a="ntball" data-v="${r}" style="min-height:64px;font-size:24px;font-weight:800">${r}</button>`).join('')}</div>
   <div class="row" style="margin-top:12px"><button data-a="ntw" style="background:var(--red);color:#fff;border-color:var(--red);min-height:52px;flex:1">Out (keeps batting)</button><button data-a="ntnext" style="min-height:52px;flex:1">Next batter</button><button data-a="ntundo" style="min-height:52px">Undo</button></div>
-  <p class="sm mute" style="margin:8px 0 0">Out adds a wicket and the batter carries on. Next batter ends their turn.</p><div></div></div>`:''}
+  <p class="sm mute" style="margin:8px 0 0">Out adds a wicket and the batter carries on. Next batter ends their turn.</p><div class="row" style="margin-top:10px"><button data-a="mutec" class="${live.muteC?'on':''}">${live.muteC?'🔇 Commentary OFF (tap to turn on)':'🎙️ Commentary on'}</button><button data-a="mutex" class="${live.muteX?'on':''}">${live.muteX?'🔇 Crowd OFF (tap to turn on)':'📣 Crowd on'}</button></div><p class="sm mute" style="margin:6px 0 0">Switches the stream's commentary or crowd noise straight away. It stays as you leave it until you switch it back.</p></div>`:''}
   ${!c||netsPick?netsPicker():''}
   ${!c&&!netsPick&&NETS.ev.length?`<div class="row" style="margin-top:8px"><button data-a="ntundo">Undo</button></div>`:''}
   <div class="card" style="margin-top:12px"><h3>Batters</h3>${netsTable(R)}</div>
@@ -2511,7 +2511,7 @@ function netsEvent(f){
     el.innerHTML=`<div class="w ${cls}">${w}</div><div class="d">${esc(f.name)} ${f.br} (${f.bb})${f.type==='W'&&f.outs?` · out ${f.outs}`:''}</div>`;
     el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(popT);popT=setTimeout(()=>el.classList.remove('show'),3800);
   }
-  if(ovCfg.voice){
+  if(ovCfg.voice&&!live.muteC){
     (async()=>{
       const cat={'4':'four','6':'six','W':'wicket'}[f.type]||(f.ms?(f.ms>=100?'hundred':'fifty'):null)||(ovCfg.chat&&f.type==='r'?['one','two','three'][f.runs-1]:null)||(ovCfg.chat&&f.type==='0'&&f.runs===0&&Math.random()<.4?'dot':null);
       const k=(ovCfg.mode||'R')==='R'?(Math.random()<.5?'A':'B'):ovCfg.mode;
@@ -2520,9 +2520,10 @@ function netsEvent(f){
       speak([{who:k,mood:f.type==='6'||f.type==='W'?'hype':f.type==='4'?'big':'calm',text:fill(pick(arr),{b:f.name,r:f.br,bb:f.bb,o:f.outs||1})}],ovCfg);
     })();
   }
-  if(/^[46W]$/.test(f.type))crowdEvent({type:f.type},ovCfg);
+  if(!live.muteX&&/^[46W]$/.test(f.type))crowdEvent({type:f.type},ovCfg);
 }
 function netsOvUpdate(){
+  try{if(CROWD.master)CROWD.master.gain.value=live.muteX?0:(ovCfg.cvol||.6)}catch(e){}
   netsTicker();
   const bar=$('#bar'),ttl=$('#ovtitle');if(!bar)return;
   netsBar(bar,ttl);
@@ -2624,6 +2625,8 @@ document.addEventListener('click',async e=>{
       if(match&&match.id===mid3){sheet=null;push(ev)}else{const m3=matches.find(x=>x.id===mid3);if(m3){m3.ev.push(ev);sheet=null;try{await db.doc('matches/'+m3.id).set(JSON.parse(JSON.stringify(m3)));STATM=null;toast('Dismissal updated')}catch(x){toast('Could not save')}render()}}break}
     case 'card5':setLive({card5:Date.now()});toast('Scorecard sent to the stream for 5 seconds');break;
     case 'drinks':setLive({drinks:!live.drinks});break;
+    case 'mutec':{const n=!live.muteC;setLive({muteC:n});toast(n?'Commentary off':'Commentary on');break}
+    case 'mutex':{const n=!live.muteX;setLive({muteX:n});toast(n?'Crowd noise off':'Crowd noise on');break}
     case 'thstream':{const t=thGet();t.stream=el.checked;thSave(t);if(!t.stream)thPush(t);break}
     case 'thset':{const t=thGet();t[el.dataset.k]=v;thSave(t);rColours();break}
     case 'threset':{const t=thGet();delete t[el.dataset.k];thSave(t);rColours();break}
